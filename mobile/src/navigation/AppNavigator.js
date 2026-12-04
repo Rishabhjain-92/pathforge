@@ -20,6 +20,7 @@ import SkillGapScreen from '../screens/skillgap/SkillGapScreen';
 import ProfileScreen from '../screens/profile/ProfileScreen';
 
 // Sub Screens
+import OpportunitiesScreen from "../screens/opportunities/OpportunitiesScreen";
 import RecommendationsScreen from '../screens/recommendations/RecommendationsScreen';
 import ResumeScreen from '../screens/resume/ResumeScreen';
 
@@ -123,6 +124,7 @@ export default function AppNavigator() {
           <Stack.Screen name="Roadmap" component={RoadmapScreen} />
           <Stack.Screen name="Interview" component={MockInterviewScreen} />
           <Stack.Screen name="SkillGap" component={SkillGapScreen} />
+          <Stack.Screen name="Opportunities" component={OpportunitiesScreen} />
           <Stack.Screen name="Recommendations" component={RecommendationsScreen} />
           <Stack.Screen name="Resume" component={ResumeScreen} />
           <Stack.Screen name="About" component={AboutScreen} />

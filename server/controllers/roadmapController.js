@@ -1,124 +1,44 @@
-const client = require("../config/groq");
 const User = require("../models/User");
+const { generateCareerRoadmap, RoadmapGenerationError } = require("../services/generateCareerRoadmap");
 
 const generateRoadmap = async (req, res) => {
   try {
-    const user = await User.findById(req.user.id);
+    const user = await User.findById(req.user.id)
+      .select("targetRole targetCompany timeline skills roadmap")
+      .lean();
+    if (!user) return res.status(404).json({ message: "Profile not found." });
 
-    if (!user.targetRole) {
+    const targetRole = user.targetRole?.trim();
+    if (!targetRole) {
       return res.status(400).json({ message: "Please set your target role in Profile first." });
     }
-
-    const prompt = `
-You are a senior career mentor at top tech companies.
-
-Student Profile:
-- Current Skills: ${user.skills?.join(", ") || "None"}
-- Target Role: ${user.targetRole || "Software Engineer"}
-- Target Company: ${user.targetCompany || "Top Tech Company"}
-- Timeline: ${user.timeline || 12} months
-
-Generate a realistic month-by-month career roadmap.
-
-RULES:
-- Be specific and practical
-- Tasks should be achievable
-- Focus on skills needed for target role
-- Include DSA, projects, and soft skills
-- Each task must have a difficulty level and a weekNumber
-- weekNumber should be 1-4 indicating which week of the month
-
-Respond ONLY in this exact JSON format, no markdown:
-{
-  "title": "Roadmap to ${user.targetRole} at ${user.targetCompany}",
-  "totalMonths": ${user.timeline || 12},
-  "overview": "<2-3 sentence overview of the plan>",
-  "months": [
-    {
-      "month": 1,
-      "title": "<Month theme e.g. Foundation Building>",
-      "goals": ["<goal 1>", "<goal 2>", "<goal 3>"],
-      "tasks": [
-        {
-          "task": "<specific task>",
-          "category": "<DSA/Project/Learning/Interview>",
-          "difficulty": "<easy/medium/hard>",
-          "weekNumber": <1-4>,
-          "completed": false
-        }
-      ],
-      "milestone": "<What you should achieve by end of month>"
+    const timeline = user.timeline ?? 12;
+    if (!Number.isInteger(timeline) || timeline < 1 || timeline > 24) {
+      return res.status(400).json({ message: "Please choose a valid roadmap timeline in Profile." });
     }
-  ],
-  "keyMilestones": ["<milestone 1>", "<milestone 2>", "<milestone 3>"],
-  "estimatedReadiness": <number 0-100>
-}`;
 
-    const response = await client.chat.completions.create({
-      model: "openai/gpt-oss-120b",
-      max_tokens: 4000,
-      messages: [
-        {
-          role: "system",
-          content: "You are a strict career mentor. Generate realistic roadmaps only. Return valid JSON."
-        },
-        {
-          role: "user",
-          content: prompt
-        }
-      ],
+    const roadmap = await generateCareerRoadmap({
+      targetRole,
+      targetCompany: user.targetCompany?.trim() || "",
+      timeline,
+      skills: user.skills || [],
     });
 
-    const text = response.choices[0].message.content;
-    const clean = text.replace(/```json/g, "").replace(/```/g, "").trim();
-    const roadmapData = JSON.parse(clean);
-
-    // Validate roadmap structure
-    if (!roadmapData.months || !Array.isArray(roadmapData.months)) {
-      return res.status(500).json({ message: "AI returned invalid roadmap structure. Please try again." });
+    // A second generation or task edit may have finished while the AI was working.
+    const saved = await User.updateOne(
+      { _id: user._id, roadmap: user.roadmap ?? null },
+      { $set: { roadmap: JSON.stringify(roadmap), roadmapProgress: 0, roadmapGeneratedAt: new Date() } }
+    );
+    if (!saved.matchedCount) {
+      return res.status(409).json({ message: "Your saved roadmap changed during generation. Refresh the page to see the latest version." });
     }
-
-    for (const month of roadmapData.months) {
-      if (!month.tasks || !Array.isArray(month.tasks)) {
-        return res.status(500).json({ message: "AI returned invalid month structure. Please try again." });
-      }
-      if (!month.goals || !Array.isArray(month.goals)) {
-        month.goals = [];
-      }
-      if (!month.milestone) {
-        month.milestone = "";
-      }
-      // Ensure each task has required fields
-      month.tasks = month.tasks.map(task => ({
-        task: task.task || "Untitled task",
-        category: ["DSA", "Project", "Learning", "Interview"].includes(task.category) ? task.category : "Learning",
-        difficulty: ["easy", "medium", "hard"].includes(task.difficulty) ? task.difficulty : "medium",
-        weekNumber: task.weekNumber || null,
-        completed: false,
-      }));
-    }
-
-    if (!roadmapData.keyMilestones || !Array.isArray(roadmapData.keyMilestones)) {
-      roadmapData.keyMilestones = [];
-    }
-    if (typeof roadmapData.estimatedReadiness !== "number") {
-      roadmapData.estimatedReadiness = 70;
-    }
-
-    // Save to database
-    await User.findByIdAndUpdate(req.user.id, {
-      roadmap: JSON.stringify(roadmapData),
-      roadmapProgress: 0,
-      roadmapGeneratedAt: new Date(),
-    });
-
-    res.status(200).json({ success: true, roadmap: roadmapData });
-
+    return res.status(200).json({ success: true, roadmap });
   } catch (error) {
-    if (error instanceof SyntaxError) {
-      return res.status(500).json({ message: "AI returned invalid JSON. Please try again." });
+    if (error instanceof RoadmapGenerationError) {
+      return res.status(error.status).json({ message: error.message });
     }
-    res.status(500).json({ message: "Failed to generate roadmap", error: error.message });
+    console.error("Roadmap generation failed", { name: error.name });
+    return res.status(500).json({ message: "Could not save or load your roadmap. Please try again." });
   }
 };
 

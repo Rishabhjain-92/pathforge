@@ -42,9 +42,10 @@ const Roadmap = () => {
   const [totalTasks, setTotalTasks] = useState(0);
   const [error, setError] = useState("");
 
+  const savedTitle = typeof roadmap?.title === "string" ? roadmap.title.toLowerCase() : "";
   const isOutdated = roadmap && user && (
-    (user.targetRole && !roadmap.title.toLowerCase().includes(user.targetRole.toLowerCase())) ||
-    (user.targetCompany && !roadmap.title.toLowerCase().includes(user.targetCompany.toLowerCase()))
+    (user.targetRole && !savedTitle.includes(user.targetRole.trim().toLowerCase())) ||
+    (user.targetCompany && !savedTitle.includes(user.targetCompany.trim().toLowerCase()))
   );
 
   useEffect(() => {
@@ -64,7 +65,7 @@ const Roadmap = () => {
         calculateProgress(res.data.roadmap);
       }
     } catch (err) {
-      console.error("Failed to fetch roadmap");
+      setError(err.response?.data?.message || "Could not load your saved roadmap. Please refresh the page.");
     } finally {
       setLoading(false);
     }
@@ -94,14 +95,21 @@ const Roadmap = () => {
       const res = await axios.post(
         "/api/roadmap/generate",
         {},
-        { headers: { Authorization: `Bearer ${getToken()}` } }
+        { headers: { Authorization: `Bearer ${getToken()}` }, timeout: 75000 }
       );
-      setRoadmap(res.data.roadmap);
-      calculateProgress(res.data.roadmap);
+      const generated = res.data?.roadmap;
+      if (!Array.isArray(generated?.months) || !generated.months.length) {
+        setError("The server returned no roadmap. Please try again.");
+        return;
+      }
+      setRoadmap(generated);
+      calculateProgress(generated);
       setExpandedMonths(new Set([0]));
       await refreshUser();
     } catch (err) {
-      setError(err.response?.data?.message || "Failed to generate roadmap. Please try again.");
+      setError(err.response?.data?.message || (err.code === "ECONNABORTED"
+        ? "The request timed out. Refresh to check whether your roadmap was saved."
+        : "Failed to generate roadmap. Please try again."));
     } finally {
       setGenerating(false);
     }
@@ -447,6 +455,7 @@ const Roadmap = () => {
       <AnimatePresence>
         {error && (
           <motion.div
+            role="alert"
             initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}

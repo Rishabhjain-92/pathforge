@@ -5,7 +5,7 @@
   "main": "index.js",
   "scripts": {
     "start": "node server.js",
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "node --test",
     "dev": "nodemon server.js"
   },
   "keywords": [],
@@ -20,6 +20,7 @@
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
+    "entities": "^6.0.1",
     "express": "^5.2.1",
     "express-validator": "^7.3.2",
     "groq-sdk": "^1.2.0",

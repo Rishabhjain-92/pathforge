@@ -346,3 +346,60 @@ This project is open source and available under the [MIT License](LICENSE).
 
 ---
 
+
+## Jobs and internships
+
+Open **Jobs & internships** in the web sidebar or on the mobile dashboard. The finder starts with the signed-in user's target role and **India first**. Matching India-based openings at Indian employers come first, followed by other India-based openings, then the rest of the catalog. The selected sort applies within each group. **India only** limits the search to India-based work locations. **Worldwide** applies the selected sort across every location. The **Indian companies** chip independently filters by employer, including overseas openings at those companies. Saved searches and alerts use the same rules. Clear the role to browse the catalog, or try “Find remote React developer internships for freshers.” Search filters use employer-supplied information. Salary comparisons require a shared currency and pay period. A bare dollar sign retains its own currency category.
+
+### What the scores mean
+
+The **authenticity score** combines the configured employer source, application URL, last successful board check and evidence found in the posting. Scores of 85–100 indicate low risk, 50–84 need verification, and 0–49 indicate high risk. An unconfirmed posting can remain unscored. Serious payment or credential requests override positive signals and block direct application. A low-risk label estimates risk from the available evidence. The sender of a forwarded message still needs independent confirmation. Weights are in [opportunityScoring.json](server/config/opportunityScoring.json).
+
+**Profile match** measures the fraction of recognized posting skills present in the user's PathForge profile. Missing inputs display a dash. **View Details** includes a separate, on-demand resume comparison with excerpts from the posting and resume, plus a cover letter draft, interview practice and a learning roadmap. The existing Resume page accepts PDF and DOCX uploads. Review generated material before using it.
+
+### Finding, verifying and tracking openings
+
+- Use the quick filters for internships, remote work and low risk. Collections include latest openings, best matches and closing soon. Web users can open **Browse collections** and mobile users can open **Filters**.
+- **Verify a Job Post** accepts a link, pasted text, an exported text/email message, or a PNG/JPEG screenshot. OCR extracts editable English text before verification. The report distinguishes matching employer URLs, similar postings, unconfirmed links and individual warnings. Messages and screenshots are processed in memory. Selecting the AI review sends the supplied text to Groq. The optional private history keeps the risk label, score, indicator names and referenced employer posting for 60 days. The most recent ten summaries appear in the verification screen.
+- A bookmark saves an opening. **Application tracker** records status changes, notes, interviews and reminders. Apply Now rechecks the current employer posting before opening it. Tracker status changes only when the user edits it.
+- **Job alerts** saves the current search. Choose a daily summary or new matches checked every six hours. The first new-match alert includes current matches. Subsequent alerts use the first discovery time on each board. Digests include up to five examples. When enabled, alerts also flag saved openings approaching a published deadline. In-app notices expire after 60 days.
+- The opportunity navigation includes saved jobs, the tracker, comparisons and alerts. In **Job alerts**, the data deletion control removes the user's opportunity records. Resume data belongs to the separate Resume feature.
+
+### Deployment and data sources
+
+The Express service uses PathForge's existing MongoDB and JWT authentication. It reads public Greenhouse boards for Razorpay, InMobi and Zinnov as well as Cloudflare, GitLab, Grafana Labs, MongoDB and Rubrik. The Indian companies filter covers configured employers founded or headquartered in India. Job geography comes from the employer’s posted work location, including Indian cities and common city aliases. A generic remote or APAC location supplies insufficient evidence for the India-only filter. [Razorpay openings](https://job-boards.greenhouse.io/razorpaysoftwareprivatelimited), [InMobi openings](https://job-boards.greenhouse.io/inmobi), [Zinnov openings](https://job-boards.greenhouse.io/zinnov). Public board discovery requires no provider account. Fields such as salary, deadline and internship duration depend on what those employers publish. Discovery covers these configured sources.
+
+After MongoDB connects, a worker checks every five minutes for boards due for refresh and requests at most two feeds concurrently. Successful snapshots refresh after six hours. A complete snapshot retires removed openings. After an upstream failure, the last successful snapshot remains available for up to 48 hours with its last check time. Explicit deadlines take effect between refreshes. MongoDB leases coordinate refreshes across API instances. Optional n8n scheduling uses the same leases. Import [the refresh workflow](docs/n8n/opportunities-refresh.json) and set its HTTP Header Auth credential to `x-automation-key` with the existing `AUTOMATION_API_KEY`.
+
+| Setting | Use |
+|---|---|
+| `VITE_API_URL` / `EXPO_PUBLIC_API_URL` | Point the web or mobile build at the updated Express deployment. |
+| `GROQ_API_KEY` | Enables AI interpretation, optional verification explanations and career tools. Core discovery and rule-based checks work independently. Resume comparisons strip email and phone patterns before transmission. |
+| Tesseract with English language data | Required on the API host for screenshot OCR. Included in the server Dockerfile with the [Alpine English data package](https://pkgs.alpinelinux.org/packages?name=tesseract-ocr-data-eng). Self-hosted Node deployments need the `tesseract` executable on the path and the `eng` language dataset. Accepts PNG or JPEG up to 3 MB and 8 megapixels, with one worker per API process. |
+| `WEB_RISK_API_KEY` | Optional Google Cloud Web Risk Lookup API key. When configured, the server submits up to three links from a verification request to the provider. Lookup failures and unconfigured coverage appear in the report. |
+| `OPPORTUNITY_EMAIL_WEBHOOK` / `OPPORTUNITY_EMAIL_SECRET` | Optional HTTPS delivery endpoint and bearer secret. Email requires user opt-in. The endpoint receives JSON with `id`, `to`, `subject` and `text`. Deduplicate by the `Idempotency-Key` header and return a successful status after accepting delivery. Failed deliveries are retried. |
+
+### Main API routes
+
+All routes below use the `/api/opportunities` prefix and the signed-in user's bearer token.
+
+| Method | Route | Purpose |
+|---|---|---|
+| GET | `/` | Filter and paginate openings, with source timestamps. Optional `market` values are `India first` (default), `India only` and `Worldwide`. Add `indianEmployer=true` to select Indian companies. Omit `role` to start with the profile, or pass an empty string to browse all. |
+| GET | `/:board/:id/details` | Current employer description, available pay ranges and office details. |
+| GET | `/:board/:id/application` | Recheck the current employer posting and return its approved HTTPS application link. |
+| POST | `/tools/intent`, `/tools/verify`, `/tools/ocr` | Interpret a query, verify supplied evidence or extract screenshot text. |
+| POST | `/:board/:id/match`, `/tools/career/:board/:id` | Compare resume excerpts or generate career material for an active listing. |
+| POST | `/check`, `/:board/:id/check` | Lightweight local checks on forwarded text. |
+| GET / DELETE | `/workspace` | Read or erase the current user's opportunity data. |
+| PUT / PATCH / DELETE | `/workspace/:board/:id` | Save, edit or remove a tracker entry. Updates include the last-seen `updatedAt` as `version` for conflict detection. |
+| PUT | `/workspace/:board/:id/report`, `/workspace/alert` | Submit a suspicious-listing report or configure alerts. |
+| POST / PATCH | `/workspace/history` (POST), `/workspace/notices` (PATCH) | Record a search or mark notifications as read. |
+
+### Checks for a local release
+
+When ready, run `npm test` in `server/` for the opportunity checks. Set `MONGODB_TEST_URI` to a disposable MongoDB instance to include the authenticated API and tracker lifecycle checks. The integration suite creates and removes a uniquely named database.
+
+The opt-in end-to-end API check targets a running deployment via `OPPORTUNITY_E2E_BASE` and a disposable account's `OPPORTUNITY_E2E_TOKEN`. It reads real openings and submits a text-only verification. Keep the token out of source control.
+
+For a manual walkthrough, search for an active role, inspect its evidence, save it, open its employer application and confirm that the tracker still says **Saved**. Change the status to **Applied** and reload to confirm persistence. Use **Verify a Job Post** with a plain-text payment request and confirm that it shows the quoted warning. Repeat the discovery, detail and tracker flow at a narrow viewport or on mobile.

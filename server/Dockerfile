@@ -1,5 +1,7 @@
 FROM node:20-alpine
 
+RUN apk add --no-cache tesseract-ocr tesseract-ocr-data-eng
+
 WORKDIR /app
 
 # Copy package files

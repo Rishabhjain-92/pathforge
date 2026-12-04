@@ -15,7 +15,11 @@ const automationRoutes = require("./routes/automationRoutes");
 
 dotenv.config();
 
-connectDB();
+const { startCatalog } = require("./services/opportunities/catalog");
+connectDB().then(() => {
+  startCatalog();
+  require("./services/opportunities/alerts").startAlerts();
+});
 
 const app = express();
 
@@ -31,6 +35,7 @@ app.use("/api/skill-gap", skillGapRoutes);
 app.use("/api/roadmap", roadmapRoutes);
 app.use("/api/interview", interviewRoutes);
 app.use("/api/automation", automationRoutes);
+app.use("/api/opportunities", require("./routes/opportunityRoutes"));
 
 app.get("/", (req, res) => {
   res.send("PathForge API Running");

@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { Toaster } from "react-hot-toast";
 import Login from "./pages/Login";
@@ -16,6 +17,9 @@ import About from "./pages/About";
 import Contact from "./pages/Contact";
 import ProtectedRoute from "./components/ProtectedRoute";
 import Layout from "./components/Layout";
+
+const ApplyOpening = lazy(() => import("./components/opportunities/ApplyOpening"));
+const Opportunities = lazy(() => import("./pages/Opportunities"));
 
 const ProtectedLayout = ({ children }) => (
   <ProtectedRoute>
@@ -36,6 +40,8 @@ function App() {
         <Route path="/dashboard" element={<ProtectedLayout><Dashboard /></ProtectedLayout>} />
         <Route path="/profile" element={<ProtectedLayout><Profile /></ProtectedLayout>} />
         <Route path="/resume" element={<ProtectedLayout><Resume /></ProtectedLayout>} />
+        <Route path="/opportunities/apply/:board/:id" element={<ProtectedLayout><Suspense fallback={<p role="status">Checking opening…</p>}><ApplyOpening /></Suspense></ProtectedLayout>} />
+        <Route path="/opportunities" element={<ProtectedLayout><Suspense fallback={<p role="status">Loading opportunities…</p>}><Opportunities /></Suspense></ProtectedLayout>} />
         <Route path="/skill-gap" element={<ProtectedLayout><SkillGap /></ProtectedLayout>} />
         <Route path="/roadmap" element={<ProtectedLayout><Roadmap /></ProtectedLayout>} />
         <Route path="/recommendations" element={<ProtectedLayout><Recommendations /></ProtectedLayout>} />

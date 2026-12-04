@@ -1,0 +1,30 @@
+{
+  "name": "Refresh employer opportunity boards",
+  "active": false,
+  "nodes": [
+    {
+      "id": "79ddcbff-3300-4132-9164-fdd97418cb54",
+      "name": "Every six hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0],
+      "parameters": { "rule": { "interval": [{ "field": "hours", "hoursInterval": 6 }] } }
+    },
+    {
+      "id": "004b493e-0bd3-432f-84af-29f745612fa7",
+      "name": "Refresh employer boards",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [240, 0],
+      "parameters": {
+        "method": "POST",
+        "url": "http://server:5000/api/automation/opportunities/refresh",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": { "timeout": 30000 }
+      }
+    }
+  ],
+  "connections": { "Every six hours": { "main": [[{ "node": "Refresh employer boards", "type": "main", "index": 0 }]] } },
+  "settings": { "executionOrder": "v1" }
+}

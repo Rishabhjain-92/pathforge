@@ -300,7 +300,7 @@ const Dashboard = () => {
                   { text: "Complete System Design Course", path: "/recommendations" },
                   { text: "Upload resume for AI analysis", path: "/resume" },
                   { text: "Generate Dream Role Roadmap", path: "/roadmap" },
-                  { text: "Apply to internships", path: "/recommendations" },
+                  { text: "Find jobs and internships", path: "/opportunities" },
                 ].map((step, i) => (
                   <div
                     key={i}

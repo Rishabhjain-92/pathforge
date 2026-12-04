@@ -25,6 +25,7 @@ export default function RoadmapScreen() {
   const [roadmap, setRoadmap] = useState(null);
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
+  const [generationError, setGenerationError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [expandedMilestones, setExpandedMilestones] = useState({ 0: true });
 
@@ -33,6 +34,7 @@ export default function RoadmapScreen() {
       const res = await api.get('/api/roadmap');
       if (res.data?.roadmap) {
         setRoadmap(res.data.roadmap);
+        setGenerationError('');
       }
     } catch (err) {
       console.warn('Roadmap fetch note:', err.message);
@@ -53,15 +55,21 @@ export default function RoadmapScreen() {
 
   const handleGenerateRoadmap = async () => {
     setGenerating(true);
+    setGenerationError('');
     try {
-      const res = await api.post('/api/roadmap/generate');
-      if (res.data?.roadmap) {
-        setRoadmap(res.data.roadmap);
-        Alert.alert('Success', 'AI Roadmap generated successfully!');
+      const res = await api.post('/api/roadmap/generate', {}, { timeout: 75000 });
+      const generated = res.data?.roadmap;
+      if (!Array.isArray(generated?.months) || !generated.months.length) {
+        throw new Error('The server returned no roadmap. Please try again.');
       }
+      setRoadmap(generated);
+      setExpandedMilestones({ 0: true });
+      Alert.alert('Success', 'AI Roadmap generated successfully!');
     } catch (err) {
-      const msg = err.response?.data?.message || err.message || 'Failed to generate roadmap';
-      Alert.alert('Generation Error', msg);
+      const msg = err.response?.data?.message || (err.code === 'ECONNABORTED'
+        ? 'The request timed out. Pull to refresh and check whether your roadmap was saved.'
+        : err.message || 'Failed to generate roadmap.');
+      setGenerationError(msg);
     } finally {
       setGenerating(false);
     }
@@ -141,7 +149,7 @@ export default function RoadmapScreen() {
           <Text style={styles.headerSubtitle}>STRUCTURED CAREER PATH</Text>
           <Text style={styles.headerTitle}>{roadmap?.title || 'AI Career Roadmap'}</Text>
           <Text style={styles.headerDesc}>
-            {roadmap?.description || 'Follow each milestone step-by-step to reach job readiness.'}
+            {roadmap?.overview || roadmap?.description || 'Follow each milestone step-by-step to reach job readiness.'}
           </Text>
         </View>
 
@@ -184,6 +192,10 @@ export default function RoadmapScreen() {
           )}
         </TouchableOpacity>
 
+        {!!generationError && (
+          <Text accessibilityRole="alert" style={styles.generationError}>{generationError}</Text>
+        )}
+
         {/* Milestones List */}
         {milestones.length === 0 ? (
           <View style={styles.emptyState}>
@@ -222,7 +234,7 @@ export default function RoadmapScreen() {
                         {milestone.title || `Month ${mIdx + 1}`}
                       </Text>
                       <Text style={styles.milestoneDesc} numberOfLines={1}>
-                        {milestone.goal || milestone.description || `${tasks.length} tasks`}
+                        {milestone.milestone || milestone.goal || milestone.description || `${tasks.length} tasks`}
                       </Text>
                     </View>
                   </View>
@@ -275,7 +287,7 @@ export default function RoadmapScreen() {
                                 task.completed && styles.taskTitleCompleted,
                               ]}
                             >
-                              {task.title || task.name}
+                              {task.task || task.title || task.name}
                             </Text>
 
                             {task.description ? (
@@ -401,6 +413,10 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 15,
     fontWeight: '700',
+  },
+  generationError: {
+    color: COLORS.error,
+    marginBottom: 16,
   },
   emptyState: {
     backgroundColor: COLORS.bgCard,

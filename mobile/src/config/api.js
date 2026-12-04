@@ -4,7 +4,7 @@ import Constants from 'expo-constants';
 import safeStorage from '../utils/storage';
 
 // Production Live Render Backend URL
-const PRODUCTION_URL = 'https://pathforge-backend-tmwm.onrender.com';
+const PRODUCTION_URL = process.env.EXPO_PUBLIC_API_URL ?? 'https://pathforge-backend-tmwm.onrender.com';
 const PORT = '5000';
 
 const getBaseUrl = () => {

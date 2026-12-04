@@ -220,6 +220,12 @@ export default function DashboardScreen({ navigation }) {
             <Text style={styles.gridDesc}>Curated courses, projects & LeetCode</Text>
           </TouchableOpacity>
 
+          <TouchableOpacity style={styles.gridCard} onPress={() => navigation.navigate('Opportunities')}>
+            <Text style={styles.gridIcon}>💼</Text>
+            <Text style={styles.gridTitle}>Jobs & internships</Text>
+            <Text style={styles.gridDesc}>Search employer boards and check recruiter messages</Text>
+          </TouchableOpacity>
+
           {/* Resume Analysis Card */}
           <TouchableOpacity
             style={[styles.gridCard, { width: '100%' }]}
