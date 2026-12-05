@@ -19,6 +19,9 @@ const entry = new Schema(
     key: String,
     job: Schema.Types.Mixed,
     status: { type: String, enum: statuses, default: "Saved" },
+    listingCheckedAt: Date,
+    listingState: Schema.Types.Mixed,
+    listingChanges: [{ _id: false, at: Date, read: Boolean, fields: [{ _id: false, label: String, from: String, to: String }] }],
     notes: { type: String, maxlength: 3000, default: "" },
     appliedAt: Date,
     interviewAt: Date,
@@ -28,6 +31,7 @@ const entry = new Schema(
   { timestamps: true },
 );
 entry.index({ owner: 1, key: 1 }, { unique: true });
+entry.index({ "job.board": 1, listingCheckedAt: 1 });
 entry.index({ remindAt: 1 }, { sparse: true });
 
 const preference = new Schema({

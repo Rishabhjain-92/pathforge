@@ -8,6 +8,13 @@ const feeRequest =
 const credentialRequest =
   /\b(?:share|send|provide|give|forward|enter)\b.{0,35}\b(?:otp|one[- ]time (?:password|code)|bank password|card pin)\b/i;
 
+// Match an amount or a sensitive credential together with an instruction to send it.
+const localMoney = /₹\s*[\d०-९]|(?:\d[\d,]*|[०-९]+)\s*(?:rupees|rupay[ae]?|rs\b|रुपये|रुपए)|(?:fees?|shulk|शुल्क|फीस|डिपॉजिट|deposit|payment)/i;
+const localPay = /\b(?:jama|jamaa|transfer|pay|payment|deposit)\s+(?:kar(?:o|na|en|ein|e|iye)|kijiye)|\b(?:bhej(?:o|na|iye)|dena hoga|deni hogi)\b|(?:जमा|ट्रांसफर|भुगतान)\s*(?:करें|करना|करो|कीजिए)|भेजें|भेजो|देनी होगी|देना होगा/i;
+const localSecret = /\botp\b|upi\s*pin|ओटीपी|यूपीआई\s*पिन/i;
+const localShare = /\b(?:batao|bataye|batayen|bhejo|bhejna|bhejiye|share\s+kar\w*|send\s+kar\w*)\b|बताएं|बताएँ|भेजें|भेजो|शेयर\s*कर/i;
+const localNegative = /\b(?:nahi+n?|nahin|nhi|mat)\b|नहीं|नही|मत\s+(?:कर|भेज|बता|दे)/i;
+
 // Include bare application links common in campus messages, excluding email addresses.
 const linkPattern =
   /https?:\/\/[^\s<>()[\]"']+|(?<![\w@.-])(?:[a-z\d-]+\.)+[a-z]{2,63}\b(?:\/[^\s<>()[\]"']*)?/gi;
@@ -47,14 +54,14 @@ function checkMessage(message, jobUrl, sources = []) {
   const clauses = message
     .replace(linkPattern, " ")
     .split(
-      /(?:[!?;\n]|(?<!\bRs)\.(?=\s|$)|,(?=\s*(?:please\s+)?(?:pay|transfer|share|send)\b)|\b(?:but|however|instead)\b|\band\s+(?=(?:please\s+)?(?:pay|transfer|share|send)\b))/i,
+      /(?:[!?;।\n]|,(?=\s*(?:₹|otp|upi|ओटीपी|फीस|fees?))|\baur\b|और|लेकिन|मगर|(?<!\bRs)\.(?=\s|$)|,(?=\s*(?:please\s+)?(?:pay|transfer|share|send)\b)|\b(?:but|however|instead|lekin|magar|लेकिन|मगर)\b|\band\s+(?=(?:please\s+)?(?:pay|transfer|share|send)\b))/i,
     );
   for (const clause of clauses) {
     const evidence = clause.trim();
-    if (!evidence || advisory.test(evidence)) continue;
-    if (feeRequest.test(evidence) && !employerPays.test(evidence))
+    if (!evidence || advisory.test(evidence) || localNegative.test(evidence)) continue;
+    if ((feeRequest.test(evidence) || (localMoney.test(evidence) && localPay.test(evidence))) && !employerPays.test(evidence))
       findings.push({ label: "Upfront payment request", evidence, severity: "warning" });
-    if (credentialRequest.test(evidence))
+    if (credentialRequest.test(evidence) || (localSecret.test(evidence) && localShare.test(evidence)))
       findings.push({ label: "Sensitive credential request", evidence, severity: "warning" });
   }
   for (const evidence of messageLinks(message)) {

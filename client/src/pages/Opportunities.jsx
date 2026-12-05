@@ -23,6 +23,7 @@ import "./Opportunities.css";
 const presets = {
   "Recommended for you": { sort: "Relevant" },
   "Internships in India": { role: "", type: "Internship", market: "India only" },
+  "India · internships and fresher roles": { role: "", level: "Fresher", market: "India only" },
   "Latest opportunities": { role: "", sort: "Recent" },
   "Best matches": { role: "", sort: "Profile match" },
   "Fresher-friendly jobs": { role: "", level: "Fresher" },
@@ -89,13 +90,14 @@ function SearchTools({ filters, role, onSearch }) {
     if (advanced) {
       for (const k of [...Object.keys(selects), ...Object.keys(fields)])
         next[k] = String(f.get(k) || "").trim();
+      next.includeUnknownBatch = f.has("includeUnknownBatch") ? "true" : "";
       next.official = f.has("official") ? "true" : "";
     }
     setError("");
     setWorking(true);
     try {
       if (
-        /\b(find|jobs?|intern(?:ship)?s?|graduates?|stipend above|worldwide|globally|indian companies|in india|remote|hybrid|on[- ]site|full[- ]time|part[- ]time)\b/i.test(
+        /\b(find|jobs?|intern(?:ship)?s?|graduates?|stipend above|salary above|lpa|worldwide|globally|indian companies|in india|remote|hybrid|on[- ]site|full[- ]time|part[- ]time)\b/i.test(
           roleInput,
         )
       ) {
@@ -167,6 +169,10 @@ function SearchTools({ filters, role, onSearch }) {
                 </label>
               ))}
             </div>
+            <label className="op-check">
+              <input type="checkbox" name="includeUnknownBatch" defaultChecked={filters.includeUnknownBatch === "true"} />
+              Include unspecified batches when filtering by graduation year
+            </label>
             <label className="op-check">
               <input type="checkbox" name="official" defaultChecked={filters.official === "true"} />
               Official employer boards

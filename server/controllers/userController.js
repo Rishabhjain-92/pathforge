@@ -24,10 +24,26 @@ const updateProfile = async (req, res) => {
   try {
     const { name, skills, targetRole, targetCompany, timeline } = req.body;
 
+    const fields = { name, skills, targetRole, targetCompany, timeline };
+    for (const [key, min, max] of [["graduationYear", 1950, 2100], ["experienceYears", 0, 60]]) {
+      if (req.body[key] === undefined) continue;
+      const raw = req.body[key];
+      if (raw === "" || raw === null) { fields[key] = null; continue; }
+      if (!["string", "number"].includes(typeof raw) || !/^\d+(?:\.\d+)?$/.test(String(raw)) ||
+          +raw < min || +raw > max || (key === "graduationYear" && !Number.isInteger(+raw)))
+        return res.status(400).json({ message: "Enter a valid graduation year or years of experience." });
+      fields[key] = Number(raw);
+    }
+    if (req.body.degree !== undefined) {
+      if (typeof req.body.degree !== "string" || req.body.degree.length > 100)
+        return res.status(400).json({ message: "Enter a degree of up to 100 characters." });
+      fields.degree = req.body.degree.trim();
+    }
+
     const updatedUser = await User.findByIdAndUpdate(
     req.user.id,
-    { name, skills, targetRole, targetCompany, timeline },
-    { new: true }
+    fields,
+    { new: true, runValidators: true }
     ).select("-password");
 
     res.status(200).json({

@@ -1,3 +1,4 @@
+const { syncSavedOpenings } = require("./listingChanges");
 const { randomUUID } = require("node:crypto");
 const Board = require("../../models/OpportunityBoard");
 const { boards, normalizeJob, readBoard, schemaVersion } = require("./boards");
@@ -60,6 +61,10 @@ async function refreshBoard(board, fetchBoard = readBoard) {
         $unset: { lease: 1, failedAt: 1 },
       },
     );
+    if (result.modifiedCount) {
+      await syncSavedOpenings({ _id: board.id, checkedAt: now, jobs }).catch(() =>
+        console.warn("Saved opening updates will retry", board.id));
+    }
     return result.modifiedCount ? "updated" : "skipped";
   } catch (error) {
     await Board.updateOne(
@@ -113,12 +118,14 @@ function readSnapshots() {
 function searchCatalog(snapshots, filters, now = Date.now(), profile = {}) {
   const active = snapshots.filter((s) => s.checkedAt && now - s.checkedAt.getTime() < maxAge);
   const matches = [];
+  let indiaEntryLevelOpenings = 0;
   const preparedProfile = { ...profile, skillSet: profileSkills(profile) };
   for (const snapshot of active) {
     const board = boards.find((b) => b.id === snapshot._id);
     if (!board) continue;
     for (const entry of snapshot.jobs) {
       if (entry.closesAt && Date.parse(entry.closesAt) <= now) continue;
+      if (entry.inIndia && (entry.type === "Internship" || entry.level === "Fresher")) indiaEntryLevelOpenings++;
       const lastSync = filters.sinceBoardCheck?.[board.id];
       if (lastSync && !(Date.parse(entry.firstSeenAt) > lastSync)) continue;
       const job = decorate(entry, board, snapshot, preparedProfile, now);
@@ -149,6 +156,7 @@ function searchCatalog(snapshots, filters, now = Date.now(), profile = {}) {
   return {
     jobs: matches.slice(start, start + pageSize),
     total: matches.length,
+    indiaEntryLevelOpenings,
     page: filters.page,
     pages: Math.ceil(matches.length / pageSize),
     role: filters.role,

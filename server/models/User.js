@@ -23,6 +23,9 @@ const userSchema = new mongoose.Schema(
       type: [String],
       default: [],
     },
+    graduationYear: { type: Number, min: 1950, max: 2100 },
+    degree: { type: String, maxlength: 100 },
+    experienceYears: { type: Number, min: 0, max: 60 },
     targetRole: {
       type: String,
       default: "",

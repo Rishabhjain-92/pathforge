@@ -99,7 +99,7 @@ export function Verify({ job, savedChecks, onSaved }) {
         />
       ))}
       <Btn onPress={pick} disabled={ocr.busy}>
-        {ocr.busy ? "Reading…" : "Import screenshot or message"}
+        {ocr.busy ? "Reading…" : "Import English/Hindi screenshot or message"}
       </Btn>
       <View style={s.row}>
         <Switch accessibilityLabel="Include AI review" value={body.ai} onValueChange={(v) => edit("ai", v)} />
@@ -205,6 +205,12 @@ export function JobDetails({ job, navigation, compare }) {
       <Btn onPress={() => open(job.careers)}>Employer careers page</Btn>
       <ApplyButton job={job} />
       <Btn onPress={() => compare(job)}>Compare opening</Btn>
+      <Text style={s.heading}>Placement eligibility</Text>
+      {job.eligibility?.checks.map(c => (
+        <Text key={c.label} style={s.body}>{c.label} · {{match: "Matches", gap: "Check requirement", unknown: "Unconfirmed"}[c.result]}
+          {"\n"}{c.evidence || "Employer did not specify this criterion."}{"\n"}{c.detail}</Text>
+      ))}
+      <Btn onPress={() => navigation.navigate("MainTabs", { screen: "ProfileTab" })}>Edit placement profile</Btn>
       <Text style={s.heading}>Career insights</Text>
       <Text style={s.body}>
         Matched skills · {job.match.matched.join(", ") || "None identified"}

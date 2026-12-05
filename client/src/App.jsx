@@ -19,6 +19,7 @@ import ProtectedRoute from "./components/ProtectedRoute";
 import Layout from "./components/Layout";
 
 const ApplyOpening = lazy(() => import("./components/opportunities/ApplyOpening"));
+const ForgeAI = lazy(() => import("./pages/ForgeAI"));
 const Opportunities = lazy(() => import("./pages/Opportunities"));
 
 const ProtectedLayout = ({ children }) => (
@@ -42,6 +43,7 @@ function App() {
         <Route path="/resume" element={<ProtectedLayout><Resume /></ProtectedLayout>} />
         <Route path="/opportunities/apply/:board/:id" element={<ProtectedLayout><Suspense fallback={<p role="status">Checking opening…</p>}><ApplyOpening /></Suspense></ProtectedLayout>} />
         <Route path="/opportunities" element={<ProtectedLayout><Suspense fallback={<p role="status">Loading opportunities…</p>}><Opportunities /></Suspense></ProtectedLayout>} />
+        <Route path="/forgeai" element={<ProtectedLayout><Suspense fallback={<p role="status">Opening ForgeAI…</p>}><ForgeAI /></Suspense></ProtectedLayout>} />
         <Route path="/skill-gap" element={<ProtectedLayout><SkillGap /></ProtectedLayout>} />
         <Route path="/roadmap" element={<ProtectedLayout><Roadmap /></ProtectedLayout>} />
         <Route path="/recommendations" element={<ProtectedLayout><Recommendations /></ProtectedLayout>} />

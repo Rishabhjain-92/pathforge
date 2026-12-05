@@ -171,7 +171,8 @@ async function verify(input, snapshots, withAI) {
         s.salary?.currency === salary.currency &&
         s.salary?.period &&
         s.salary.period === salary.period &&
-        (salary.min > s.salary.max || salary.max < s.salary.min),
+        ((Number.isFinite(salary.min) && Number.isFinite(s.salary.max) && salary.min > s.salary.max) ||
+          (Number.isFinite(salary.max) && Number.isFinite(s.salary.min) && salary.max < s.salary.min)),
     )
   )
     findings.push({

@@ -140,7 +140,7 @@ export function VerifyPost({ job, savedChecks, onSaved }) {
           />
         </label>
         <label>
-          Import screenshot or message
+          Import English/Hindi screenshot or message
           <input type="file" accept=".png,.jpg,.jpeg,.txt,.eml" onChange={loadFile} />
         </label>
         <div className="op-fields">

@@ -1,0 +1,8 @@
+{
+  "maxTurns": 64,
+  "turnsPerHour": 24,
+  "weakAnswerBelow": 60,
+  "recentInterviews": 12,
+  "priority": { "roleGap": 4, "assessedGap": 6, "currentWeek": 5, "shortSession": 2, "nearDeadlineInterview": 4 },
+  "deadlineWindowDays": 14
+}

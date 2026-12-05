@@ -31,7 +31,7 @@ async function transcribe(buffer) {
   active = true;
   try {
     return await new Promise((resolve, reject) => {
-      const child = spawn("tesseract", ["stdin", "stdout", "-l", "eng"], {
+      const child = spawn("tesseract", ["stdin", "stdout", "-l", "eng+hin"], {
         stdio: ["pipe", "pipe", "ignore"],
         env: { ...process.env, OMP_THREAD_LIMIT: "1" },
       });
@@ -40,11 +40,12 @@ async function transcribe(buffer) {
       child.once("error", () => {
         clearTimeout(timer);
         reject(
-          Object.assign(new Error("Screenshot OCR requires Tesseract with English data on the API server."), {
+          Object.assign(new Error("Screenshot OCR requires Tesseract with English and Hindi data on the API server."), {
             status: 503,
           }),
         );
       });
+      child.stdout.setEncoding("utf8");
       child.stdout.on("data", (chunk) => {
         if (output.length < 20000) output += chunk.toString();
       });

@@ -1,4 +1,5 @@
 const { Entry, Preference, Notice } = require("../../models/OpportunityWorkspace");
+const { syncSavedOpenings } = require("./listingChanges");
 const User = require("../../models/User");
 const { searchCatalog, readSnapshots } = require("./catalog");
 
@@ -77,7 +78,7 @@ async function processAlerts() {
     ).lean();
     if (!pref) break;
     snapshots ||= await readSnapshots();
-    const user = await User.findById(pref.owner).select("skills targetRole").lean();
+    const user = await User.findById(pref.owner).select("skills targetRole graduationYear degree experienceYears").lean();
     if (!user) continue;
     const daily = pref.alert.frequency === "daily";
     const results = searchCatalog(
@@ -151,6 +152,8 @@ async function processAlerts() {
       },
     );
   }
+  snapshots ||= await readSnapshots();
+  for (const snapshot of snapshots) await syncSavedOpenings(snapshot);
   await deliverEmail(now);
 }
 

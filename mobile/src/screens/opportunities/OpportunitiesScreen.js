@@ -17,6 +17,7 @@ const choices = {
 const collections = {
   "Recommended for you": {},
   "Internships in India": { role: "", type: "Internship", market: "India only" },
+  "India · internships and fresher roles": { role: "", level: "Fresher", market: "India only" },
   "Latest opportunities": { role: "", sort: "Recent" },
   "Best matches": { role: "", sort: "Profile match" },
   "Fresher-friendly jobs": { role: "", level: "Fresher" },
@@ -69,10 +70,11 @@ function Job({ job, saved, save, details, disabled }) {
         </View>
         <View style={{ flex: 1 }}>
           <Text style={s.heading}>{job.title}</Text>
+          {!!job.eligibility && <Text style={s.muted}>{job.eligibility.summary}</Text>}
           <Text style={s.muted}>
             {job.company} · {job.location || "Not specified"}
           </Text>
-          <Text style={s.body}>{job.salary?.label || "Pay not specified"}</Text>
+          <Text style={s.body}>{job.salary?.summary || job.salary?.label || "Pay not specified"}</Text>
           <Text style={s.muted}>
             {job.postedAt ? "Posted " + date(job.postedAt) : "Posting date not specified"} ·{" "}
             {job.duration || job.type}
@@ -176,6 +178,9 @@ function EditEntry({ entry, statuses, changed }) {
           >
             Save changes
           </Btn>
+          {entry.listingChanges?.slice().reverse().map(event => (
+            <Text key={event.at} style={s.body}>{date(event.at)} · {event.fields.map(f => f.label + ": " + f.from + " → " + f.to).join("\n")}</Text>
+          ))}
           {entry.history.map((v, i) => (
             <Text key={i} style={s.muted}>
               {date(v.at)} · {v.status}
@@ -228,7 +233,7 @@ export default function OpportunitiesScreen({ navigation }) {
   async function submit() {
     const next = { ...draft, role };
     if (
-      /\b(find|jobs?|intern(?:ship)?s?|graduates?|stipend above|worldwide|globally|indian companies|in india|remote|hybrid|on[- ]site|full[- ]time|part[- ]time)\b/i.test(
+      /\b(find|jobs?|intern(?:ship)?s?|graduates?|stipend above|salary above|lpa|worldwide|globally|indian companies|in india|remote|hybrid|on[- ]site|full[- ]time|part[- ]time)\b/i.test(
         role,
       )
     ) {
@@ -410,6 +415,10 @@ export default function OpportunitiesScreen({ navigation }) {
                           onChangeText={(v) => change(k, v)}
                         />
                       ))}
+                    <Btn selected={draft.includeUnknownBatch === "true"}
+                      onPress={() => change("includeUnknownBatch", draft.includeUnknownBatch === "true" ? "" : "true")}>
+                      Include unspecified graduation batches
+                    </Btn>
                     <Btn primary onPress={submit}>
                       Search
                     </Btn>
@@ -592,6 +601,7 @@ export default function OpportunitiesScreen({ navigation }) {
                     <Text style={s.body}>
                       {[
                         j.location,
+                        j.salary?.summary,
                         j.salary?.label || "Pay not specified",
                         j.qualifications,
                         j.skills?.join(", "),

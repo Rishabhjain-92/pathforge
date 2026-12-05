@@ -89,6 +89,7 @@ const AutoInput = ({ label, name, value, onChange, suggestions, placeholder }) =
 const Profile = () => {
   const { user, refreshUser } = useAuth();
   const [loading, setLoading] = useState(true);
+  const [saveError, setSaveError] = useState("");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [skillInput, setSkillInput] = useState("");
@@ -96,7 +97,7 @@ const Profile = () => {
   const [filteredSkills, setFilteredSkills] = useState([]);
 
   const [formData, setFormData] = useState({
-    name: "", targetRole: "", targetCompany: "", timeline: 12, skills: [],
+    name: "", targetRole: "", targetCompany: "", timeline: 12, skills: [], graduationYear: "", degree: "", experienceYears: "",
   });
 
   // ✅ Profile component ke andar, useEffect ke bahar
@@ -112,6 +113,7 @@ const Profile = () => {
         name: u.name || "",
         targetRole: u.targetRole || "",
         targetCompany: u.targetCompany || "",
+        graduationYear: u.graduationYear ?? "", degree: u.degree || "", experienceYears: u.experienceYears ?? "",
         timeline: u.timeline || 12,
         skills: u.skills || [],
       });
@@ -158,6 +160,7 @@ const Profile = () => {
 
   const handleSave = async () => {
     setSaving(true);
+    setSaveError("");
     try {
       const token = localStorage.getItem("token");
       await axios.put(
@@ -169,7 +172,7 @@ const Profile = () => {
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
     } catch (error) {
-      console.error("Failed to save");
+      setSaveError(error.response?.data?.message || "Could not save your profile.");
     } finally {
       setSaving(false);
     }
@@ -287,6 +290,22 @@ const Profile = () => {
                 <AutoInput label="Dream Role" name="targetRole" value={formData.targetRole} onChange={handleChange} suggestions={ROLE_SUGGESTIONS} placeholder="e.g. Software Engineer" />
                 <AutoInput label="Dream Company" name="targetCompany" value={formData.targetCompany} onChange={handleChange} suggestions={COMPANY_SUGGESTIONS} placeholder="e.g. Google" />
               </div>
+              <fieldset className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <legend className="mb-2 font-semibold">Placement eligibility (optional)</legend>
+                {[
+                  ["graduationYear", "Graduation year", "2027"],
+                  ["degree", "Degree", "B.Tech"],
+                  ["experienceYears", "Years of experience", "0"],
+                ].map(([key, label, hint]) => (
+                  <label key={key} className="text-sm text-gray-600 dark:text-gray-400">
+                    {label}
+                    <input name={key} value={formData[key]} onChange={handleChange} placeholder={hint}
+                      type={key === "degree" ? "text" : "number"} maxLength={100}
+                      min={key === "graduationYear" ? 1950 : 0} step={key === "experienceYears" ? 0.1 : 1}
+                      className="mt-1 w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-transparent p-2" />
+                  </label>
+                ))}
+              </fieldset>
               <div className="mt-4">
                 <label className="text-gray-600 dark:text-gray-400 text-sm block mb-2">
                   Timeline — <span className="text-orange-500 font-bold">{formData.timeline} months</span>
@@ -363,6 +382,7 @@ const Profile = () => {
               </div>
             </motion.div>
 
+            {saveError && <p role="alert" className="text-red-500">{saveError}</p>}
             {/* Save Button */}
             <motion.button whileHover={{ scale: 1.01 }} whileTap={{ scale: 0.97 }} onClick={handleSave} disabled={saving}
               className={`w-full text-white p-3.5 rounded-xl text-base font-semibold flex items-center justify-center gap-2 transition-all shadow-md ${saved ? 'bg-green-500 hover:bg-green-600 shadow-green-500/25' : 'bg-orange-500 hover:bg-orange-600 shadow-orange-500/25'}`}

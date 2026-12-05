@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useState } from "react";
 import { displayDate, keyOf, useAction } from "./api";
 
@@ -51,6 +52,12 @@ function TrackerEntry({ entry, statuses, onChange }) {
         </button>
         {action.error && <p role="alert">{action.error}</p>}
       </form>
+      {!!entry.listingChanges?.length && <h3>Opening updates</h3>}
+      {entry.listingChanges?.slice().reverse().map(event => (
+        <div key={event.at}><strong>{displayDate(event.at)}</strong>
+          {event.fields.map(f => <p key={f.label}>{f.label} · {f.from} → {f.to}</p>)}
+        </div>
+      ))}
       <h3>Application history</h3>
       {entry.history.map((event, i) => (
         <p key={i}>
@@ -213,7 +220,8 @@ export function Comparison({ jobs, remove }) {
   const rows = [
     ["Company", (j) => j.company],
     ["Location", (j) => j.location],
-    ["Pay", (j) => j.salary?.label],
+    ["Pay", (j) => j.salary?.summary || j.salary?.label],
+    ["Employer pay wording", (j) => j.salary?.label],
     ["Listed skills", (j) => j.skills?.join(", ")],
     ["Qualifications", (j) => j.qualifications],
     ["Authenticity", (j) => j.verification.risk + " · " + (j.verification.score ?? "—")],
@@ -222,6 +230,8 @@ export function Comparison({ jobs, remove }) {
   ];
   return (
     <div className="op-table">
+      {jobs.length === 2 && <Link className="op-primary" to="/forgeai" state={{ openings: jobs.map(keyOf) }}>Compare with ForgeAI</Link>}
+      {jobs.length === 3 && <p>Remove one opening to compare a pair with ForgeAI.</p>}
       <table>
         <thead>
           <tr>

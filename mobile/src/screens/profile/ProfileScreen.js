@@ -21,7 +21,7 @@ export default function ProfileScreen({ navigation }) {
   const [profile, setProfile] = useState(user || null);
   const [targetRole, setTargetRole] = useState(user?.targetRole || '');
   const [targetCompany, setTargetCompany] = useState(user?.targetCompany || '');
-  const [yearOfStudy, setYearOfStudy] = useState(user?.yearOfStudy || '');
+  const [placement, setPlacement] = useState({});
   const [loading, setLoading] = useState(false);
   const [updating, setUpdating] = useState(false);
 
@@ -37,7 +37,8 @@ export default function ProfileScreen({ navigation }) {
         setProfile(res.data.user);
         setTargetRole(res.data.user.targetRole || '');
         setTargetCompany(res.data.user.targetCompany || '');
-        setYearOfStudy(res.data.user.yearOfStudy || '');
+        const { graduationYear, degree, experienceYears } = res.data.user;
+        setPlacement({ graduationYear, degree, experienceYears });
       }
     } catch (err) {
       console.warn('Profile fetch note:', err.message);
@@ -52,7 +53,7 @@ export default function ProfileScreen({ navigation }) {
       const res = await api.put('/api/user/profile', {
         targetRole,
         targetCompany,
-        yearOfStudy,
+        ...placement,
       });
 
       if (res.data?.user) {
@@ -148,16 +149,19 @@ export default function ProfileScreen({ navigation }) {
             />
           </View>
 
-          <View style={styles.inputGroup}>
-            <Text style={styles.label}>Year of Study / Graduation</Text>
-            <TextInput
-              style={styles.input}
-              value={yearOfStudy}
-              onChangeText={setYearOfStudy}
-              placeholder="e.g. 4th Year / 2025"
-              placeholderTextColor={COLORS.textMuted}
-            />
-          </View>
+          {[
+            ['graduationYear', 'Graduation year (optional)', '2027'],
+            ['degree', 'Degree (optional)', 'B.Tech'],
+            ['experienceYears', 'Years of experience (optional)', '0'],
+          ].map(([key, label, hint]) => (
+            <View key={key} style={styles.inputGroup}>
+              <Text style={styles.label}>{label}</Text>
+              <TextInput accessibilityLabel={label} style={styles.input} value={String(placement[key] ?? '')}
+                keyboardType={key === 'degree' ? 'default' : 'decimal-pad'}
+                onChangeText={value => setPlacement(prev => ({ ...prev, [key]: value }))}
+                placeholder={hint} placeholderTextColor={COLORS.textMuted} maxLength={100} />
+            </View>
+          ))}
 
           <TouchableOpacity
             style={styles.saveButton}

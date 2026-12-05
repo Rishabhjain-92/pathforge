@@ -141,13 +141,24 @@ Respond ONLY with a valid JSON object matching this exact format, with no backti
       return res.status(500).json({ message: "AI returned invalid JSON structure during recalibration. Please try again." });
     }
 
+    // Only actual checkbox edits produce completion timestamps. Preserve them for retained tasks.
+    const completionDates = new Map(roadmapData.months.flatMap(month => month.tasks || [])
+      .filter(task => task.completed && task.completedAt).map(task => [task.task, task.completedAt]));
+    for (const month of updatedRoadmapData.months) {
+      for (const task of month.tasks || []) {
+        delete task.completedAt;
+        if (task.completed && completionDates.has(task.task)) task.completedAt = completionDates.get(task.task);
+      }
+    }
+
     // Update database
-    await User.findByIdAndUpdate(userId, {
+    const saved = await User.updateOne({ _id: userId, roadmap: user.roadmap }, {
       roadmap: JSON.stringify(updatedRoadmapData),
       readinessScore: updatedRoadmapData.estimatedReadiness,
       roadmapProgress: completionRate,
       lastRecalibratedAt: new Date()
     });
+    if (!saved.matchedCount) return res.status(409).json({ message: "Roadmap edited during recalibration. Retry with the current plan." });
 
     res.status(200).json({
       success: true,

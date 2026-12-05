@@ -14,4 +14,9 @@ router.post("/opportunities/refresh", protectAutomation, async (req, res) => {
   res.status(Object.values(results).includes("failed") ? 503 : 200).json({ results });
 });
 
+router.post("/forgeai/reminders", protectAutomation, async (req, res) => {
+  const { raiseReminders } = require("../services/forgeai/insights");
+  res.json({ activated: await raiseReminders() });
+});
+
 module.exports = router;

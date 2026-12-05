@@ -65,7 +65,7 @@ const updateTask = async (req, res) => {
     const { monthIndex, taskIndex, completed } = req.body;
 
     // Input validation
-    if (typeof monthIndex !== "number" || typeof taskIndex !== "number" || typeof completed !== "boolean") {
+    if (!Number.isInteger(monthIndex) || !Number.isInteger(taskIndex) || typeof completed !== "boolean") {
       return res.status(400).json({ message: "Invalid request. monthIndex, taskIndex (numbers) and completed (boolean) are required." });
     }
 
@@ -87,7 +87,10 @@ const updateTask = async (req, res) => {
     }
 
     // Update the task
-    roadmap.months[monthIndex].tasks[taskIndex].completed = completed;
+    const task = roadmap.months[monthIndex].tasks[taskIndex];
+    if (completed && !task.completed) task.completedAt = new Date().toISOString();
+    if (!completed) delete task.completedAt;
+    task.completed = completed;
 
     // Calculate progress
     const totalTasks = roadmap.months.reduce(
@@ -98,10 +101,11 @@ const updateTask = async (req, res) => {
     );
     const progress = Math.round((completedTasks / totalTasks) * 100);
 
-    await User.findByIdAndUpdate(req.user.id, {
-      roadmap: JSON.stringify(roadmap),
-      roadmapProgress: progress,
-    });
+    const saved = await User.updateOne(
+      { _id: req.user.id, roadmap: user.roadmap },
+      { $set: { roadmap: JSON.stringify(roadmap), roadmapProgress: progress } }
+    );
+    if (!saved.matchedCount) return res.status(409).json({ message: "The roadmap changed. Refresh and try again." });
 
     res.status(200).json({
       success: true,

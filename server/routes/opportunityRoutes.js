@@ -1,5 +1,6 @@
 const express = require("express");
 const router = express.Router();
+const SearchDay = require("../models/OpportunitySearchDay");
 const User = require("../models/User");
 const protect = require("../middleware/authMiddleware");
 const { boards, plainText, readBoard, normalizeJob } = require("../services/opportunities/boards");
@@ -31,7 +32,7 @@ router.get("/", async (req, res) => {
     return res.status(400).json({ message: e.message });
   }
   const [profile, snapshots, pref, saved] = await Promise.all([
-    User.findById(req.user.id).select("targetRole skills").lean(),
+    User.findById(req.user.id).select("targetRole skills graduationYear degree experienceYears").lean(),
     readSnapshots(),
     Preference.findOne({ owner: req.user.id }).lean(),
     Entry.find({ owner: req.user.id }).sort({ updatedAt: -1 }).limit(6).select("job.title").lean(),
@@ -50,6 +51,14 @@ router.get("/", async (req, res) => {
       .status(503)
       .set("Retry-After", "30")
       .json({ message: "Employer listings are being refreshed. Try again shortly." });
+  if (filters.page === 1) {
+    const day = new Date().toISOString().slice(0, 10);
+    SearchDay.updateOne({ _id: day }, {
+      $inc: { searches: 1, emptySearches: data.total === 0 ? 1 : 0 },
+      $set: { indiaEntryLevelOpenings: data.indiaEntryLevelOpenings },
+      $setOnInsert: { expiresAt: new Date(Date.parse(day) + 90 * 86400000) },
+    }, { upsert: true }).catch(() => console.warn("Opportunity search counts unavailable"));
+  }
   res.json(data);
 });
 

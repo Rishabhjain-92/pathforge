@@ -2,7 +2,7 @@ import { NavLink, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   LayoutDashboard, User, FileText, Target,
-  Map, Star, BarChart2, Settings, LogOut, Sun, Moon, X, MessageSquare, BriefcaseBusiness
+  Map, Star, BarChart2, Settings, LogOut, Sun, Moon, X, MessageSquare, BriefcaseBusiness, Sparkles
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
@@ -10,6 +10,7 @@ import logo from "../assets/logo.svg";
 
 const navItems = [
   { path: "/dashboard", icon: LayoutDashboard, label: "Dashboard" },
+  { path: "/forgeai", icon: Sparkles, label: "ForgeAI Mentor" },
   { path: "/profile", icon: User, label: "Profile" },
   { path: "/resume", icon: FileText, label: "Resume" },
   { path: "/skill-gap", icon: Target, label: "Skill Gap" },

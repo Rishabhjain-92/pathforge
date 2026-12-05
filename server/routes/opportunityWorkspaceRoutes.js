@@ -26,7 +26,7 @@ router.get("/", async (req, res) => {
   if (entries.length) {
     const [snapshots, user] = await Promise.all([
       readSnapshots(),
-      User.findById(owner).select("skills").lean(),
+      User.findById(owner).select("skills graduationYear degree experienceYears").lean(),
     ]);
     const now = Date.now(),
       wanted = new Set(entries.map((e) => e.key)),
@@ -40,10 +40,12 @@ router.get("/", async (req, res) => {
           live.set(key, decorate(job, board, snapshot, user || {}, now));
       }
     }
+    const confirmed = new Set(snapshots.filter(s => s.checkedAt && !s.failedAt &&
+      now - s.checkedAt < 48 * 3600000).map(s => s._id));
     for (const entry of entries)
       entry.job = live.get(entry.key) || {
         ...entry.job,
-        closed: true,
+        closed: confirmed.has(entry.job.board) || Boolean(entry.job.closesAt && Date.parse(entry.job.closesAt) <= now),
         match: profileMatch(entry.job, user || {}),
         verification: {
           ...assess(
@@ -62,12 +64,17 @@ router.get("/", async (req, res) => {
         },
       };
   }
+  const changes = entries.flatMap(e => (e.listingChanges || []).map(event => ({
+    _id: e._id + ":" + Number(event.at), read: event.read, createdAt: event.at,
+    title: "Saved opening updated · " + e.job.title,
+    text: event.fields.map(f => f.label + ": " + f.from + " → " + f.to).join("\n"),
+  })));
   res.json({
     entries,
     savedChecks,
     alert: pref?.alert || null,
     history: pref?.history || [],
-    notices,
+    notices: [...notices, ...changes.filter(c => Date.now() - c.createdAt < 60 * 86400000)].sort((a,b) => b.createdAt - a.createdAt).slice(0, 50),
     statuses,
     emailAvailable: emailConfigured(),
   });
@@ -108,6 +115,8 @@ router.post("/history", async (req, res) => {
   res.sendStatus(204);
 });
 router.patch("/notices", async (req, res) => {
+  await Entry.updateMany({ owner: req.user.id, "listingChanges.read": false },
+    { $set: { "listingChanges.$[change].read": true } }, { arrayFilters: [{ "change.read": false }], timestamps: false });
   await Notice.updateMany({ owner: req.user.id, read: false }, { read: true });
   res.sendStatus(204);
 });

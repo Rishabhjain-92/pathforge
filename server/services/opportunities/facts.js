@@ -1,9 +1,13 @@
+const { indianPay } = require("./indianPay");
+const { placementCriteria } = require("./eligibility");
 const { skillsIn, inspectText } = require("./assessment");
 
 function compensation(text) {
   const money =
     /(?:₹|INR|Rs\.?|USD|US\$|\$|GBP|£|EUR|€)\s*(\d[\d,]*(?:\.\d+)?)(k)?(?:\s*[-–—]\s*(?:₹|INR|Rs\.?|USD|US\$|\$|GBP|£|EUR|€)?\s*(\d[\d,]*(?:\.\d+)?)(k)?)?\s*(?:\/|per\s+|a\s+|an\s+)?(month(?:ly)?|year(?:ly)?|annum|annually|hour(?:ly)?|week(?:ly)?)?/i;
   for (const line of text.split(/\n/)) {
+    const inr = indianPay(line);
+    if (inr) return inr;
     if (
       !/\bsalary|stipend|compensation|base pay|pay range|\/(?:mo|month|year|hour)|per (?:month|annum|year|hour)/i.test(
         line,
@@ -62,11 +66,7 @@ function extractFacts(job, text, employment) {
           /\b(?:internship.{0,35}?(?:lasting|for|of)\s+)?(\d{1,2})[- ](?:month|week)s?(?=[ -](?:internship|program|placement))\b|\binternship\s+(?:lasting|for|of)\s+\d{1,2}\s+(?:months?|weeks?)|\b(?:internship duration|duration of (?:the )?internship|duration)\s*[:–-]?\s*(\d{1,2})\s*(?:months?|weeks?)/i,
         )?.[0]
       : null;
-  const grad =
-    lines
-      .filter((l) => /graduat|class of/i.test(l))
-      .join(" ")
-      .match(/\b20[2-4]\d\b/g) || [];
+  const criteria = placementCriteria(text);
   const mode = /hybrid/i.test(job.location + " " + employment)
     ? "Hybrid"
     : job.remote
@@ -87,7 +87,8 @@ function extractFacts(job, text, employment) {
     experience,
     qualifications,
     duration: duration || null,
-    graduationYears: [...new Set(grad)],
+    criteria,
+    graduationYears: criteria.years,
     mode,
     level,
     screened: Boolean(text.trim()),

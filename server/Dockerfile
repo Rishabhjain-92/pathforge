@@ -1,6 +1,6 @@
 FROM node:20-alpine
 
-RUN apk add --no-cache tesseract-ocr tesseract-ocr-data-eng
+RUN apk add --no-cache tesseract-ocr tesseract-ocr-data-eng tesseract-ocr-data-hin
 
 WORKDIR /app
 

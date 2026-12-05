@@ -2,7 +2,7 @@ const { decodeHTML } = require("entities");
 
 const { extractFacts } = require("./facts");
 const { includesIndia } = require("./location");
-const schemaVersion = 3;
+const schemaVersion = 4;
 
 const boards = [
   {
@@ -13,6 +13,11 @@ const boards = [
   },
   { id: "inmobi", name: "InMobi", careers: "https://www.inmobi.com/company/careers", indianEmployer: true },
   { id: "zinnov", name: "Zinnov", careers: "https://zinnov.com/careers/", indianEmployer: true },
+  { id: "groww", name: "Groww", careers: "https://groww.in/careers", indianEmployer: true },
+  { id: "cloudsek", name: "CloudSEK", careers: "https://www.cloudsek.com/company/openings" },
+  { id: "glance", name: "Glance", careers: "https://glance.com/careers", indianEmployer: true },
+  { id: "karya", name: "Karya", careers: "https://www.karya.in/join-us/careers/", indianEmployer: true },
+  { id: "commerceiq", name: "CommerceIQ", careers: "https://www.commerceiq.ai/careers" },
   { id: "cloudflare", name: "Cloudflare", careers: "https://www.cloudflare.com/careers/jobs/" },
   { id: "grafanalabs", name: "Grafana Labs", careers: "https://grafana.com/about/careers/open-positions/" },
   {
@@ -39,14 +44,14 @@ function plainText(value) {
 function applicationUrl(board, job) {
   const url = new URL(job.absolute_url);
   const employerHost = new URL(board.careers).hostname;
-  const boardHost = ["boards.greenhouse.io", "job-boards.greenhouse.io"].includes(url.hostname);
+  const boardHost = ["boards.greenhouse.io", "job-boards.greenhouse.io", "job-boards.eu.greenhouse.io"].includes(url.hostname);
   const boardPath = "/" + board.id + "/jobs/" + job.id;
   if (
     url.protocol !== "https:" ||
     url.username ||
     url.password ||
     url.port ||
-    !(url.hostname === employerHost || (boardHost && url.pathname.replace(/\/$/, "") === boardPath))
+    !(url.hostname === employerHost || (boardHost && url.pathname.replace(/\/$/, "").toLowerCase() === boardPath.toLowerCase()))
   ) {
     throw new Error("Unexpected employer application URL");
   }

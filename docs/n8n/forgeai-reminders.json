@@ -1,0 +1,30 @@
+{
+  "name": "Activate ForgeAI learning reminders",
+  "active": false,
+  "nodes": [
+    {
+      "id": "99d36026-f9fa-41e6-8984-d65d8d9cc17e",
+      "name": "Every hour",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0],
+      "parameters": { "rule": { "interval": [{ "field": "hours", "hoursInterval": 1 }] } }
+    },
+    {
+      "id": "7386b06d-b278-4cf5-80dd-e03aca4164b8",
+      "name": "Activate due reminders",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [240, 0],
+      "parameters": {
+        "method": "POST",
+        "url": "http://server:5000/api/automation/forgeai/reminders",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": { "timeout": 30000 }
+      }
+    }
+  ],
+  "connections": { "Every hour": { "main": [[{ "node": "Activate due reminders", "type": "main", "index": 0 }]] } },
+  "settings": { "executionOrder": "v1" }
+}

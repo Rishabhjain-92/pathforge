@@ -100,4 +100,6 @@ const mockInterviewSchema = new mongoose.Schema(
   }
 );
 
+mockInterviewSchema.index({ user: 1, updatedAt: -1 });
+
 module.exports = mongoose.model("MockInterview", mockInterviewSchema);

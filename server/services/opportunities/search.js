@@ -1,3 +1,4 @@
+const { placementFit } = require("./eligibility");
 const { assess, profileMatch } = require("./assessment");
 
 const { includesIndia, matchesLocation } = require("./location");
@@ -24,7 +25,7 @@ function parseFilters(query) {
       throw new Error("Invalid " + key);
     filters[key] = value.trim();
   }
-  for (const key of ["lowRisk", "remote", "official", "indianEmployer"]) {
+  for (const key of ["lowRisk", "remote", "official", "includeUnknownBatch", "indianEmployer"]) {
     if (query[key] !== undefined && !["true", "false"].includes(String(query[key])))
       throw new Error("Invalid " + key);
     filters[key] = String(query[key]) === "true";
@@ -69,6 +70,14 @@ function interpret(input) {
       return " ";
     });
   };
+  extract(
+    /\b(?:(?:salary|pay|ctc)\s+)?(?:above|over|at least|from)\s*(?:₹|inr|rs\.?)?\s*(\d+(?:\.\d+)?)\s*(?:lpa|lakhs?\s+(?:per\s+(?:annum|year)|ctc))\b/i,
+    (_, amount) => {
+      result.minPay = String(Math.round(Number(amount) * 100000));
+      result.currency = "INR";
+      result.period = "year";
+    },
+  );
   extract(
     /\b(?:stipend|salary|pay)?\s*(?:above|over|at least|from)\s*(₹|inr|\$|usd|£|€)\s*([\d,]+)(k)?(?:\s*(?:\/|per)\s*(month|year|hour|week))?/i,
     (_, c, n, k, period) => {
@@ -139,6 +148,7 @@ function decorate(job, board, snapshot, profile, now) {
     careers: board.careers,
     checkedAt: snapshot.checkedAt,
     verification,
+    eligibility: placementFit(job.criteria, profile),
     match: profileMatch(job, profile),
   };
 }
@@ -172,7 +182,8 @@ function rank(job, f, profile, now) {
     return null;
   if (
     (f.level && f.level !== job.level) ||
-    (f.graduation && !job.graduationYears?.includes(String(f.graduation)))
+    (f.graduation && !job.graduationYears?.includes(String(f.graduation)) &&
+      !(f.includeUnknownBatch && !job.graduationYears?.length))
   )
     return null;
   if (f.skill && f.skill.split(",").some((v) => !skillText.includes(normalized(v.trim())))) return null;
@@ -194,9 +205,12 @@ function rank(job, f, profile, now) {
     return null;
   if ((f.currency && f.currency !== job.salary?.currency) || (f.period && f.period !== job.salary?.period))
     return null;
+  if (f.sort === "Salary" && !Number.isFinite(job.salary?.max)) return null;
+  const minimum = job.salary?.period === "month" && job.salary && "guaranteedMin" in job.salary
+    ? job.salary.guaranteedMin : job.salary?.min;
   if (
-    (f.minPay != null && !(job.salary?.min >= f.minPay)) ||
-    (f.maxPay != null && !(job.salary?.max <= f.maxPay))
+    (f.minPay != null && !(Number.isFinite(minimum) && minimum >= f.minPay)) ||
+    (f.maxPay != null && !(Number.isFinite(job.salary?.max) && job.salary.max <= f.maxPay))
   )
     return null;
   const interests = profile?.interests || [];
@@ -209,8 +223,8 @@ function rank(job, f, profile, now) {
     job.salary &&
     preference.currency === job.salary.currency &&
     preference.period === job.salary.period &&
-    (preference.minPay == null || job.salary.max >= preference.minPay) &&
-    (preference.maxPay == null || job.salary.min <= preference.maxPay)
+    (preference.minPay == null || Number.isFinite(minimum) && minimum >= preference.minPay) &&
+    (preference.maxPay == null || (Number.isFinite(job.salary.max) && job.salary.max <= preference.maxPay))
   )
     preferencePoints += 3;
   return (

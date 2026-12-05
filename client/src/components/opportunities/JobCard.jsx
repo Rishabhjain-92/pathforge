@@ -74,6 +74,14 @@ function Detail({ job, onCompare, compared }) {
         )}
       </p>
       <h3>Profile and eligibility</h3>
+      <dl className="op-facts">
+        {job.eligibility?.checks.map(c => (
+          <div key={c.label}><dt>{c.label} · {{match: "Matches", gap: "Check requirement", unknown: "Unconfirmed"}[c.result]}</dt>
+            <dd>{c.evidence || "Employer did not specify this criterion."}</dd>
+            <dd>{c.detail}</dd></div>
+        ))}
+      </dl>
+      <Link to="/profile">Edit placement profile</Link>
       <p>Matching skills · {job.match.matched.join(", ") || "None identified"}</p>
       <p>Learning topics · {job.match.missing.join(", ") || "None identified"}</p>
       <p>
@@ -85,6 +93,7 @@ function Detail({ job, onCompare, compared }) {
           {match.busy ? "Matching…" : "Compare resume evidence"}
         </button>
         <Link to="/resume">Upload resume</Link>
+        <Link to="/forgeai" state={{ opening: key }}>Discuss with ForgeAI</Link>
       </div>
       {match.data && (
         <p>
@@ -195,6 +204,7 @@ export function JobCard({ job, saved, onSave, busy, onCompare, compared }) {
       </header>
       <div className="op-card-body">
         <h3 className="op-job-title">{job.title}</h3>
+        {job.eligibility && <p className="op-muted">Eligibility · {job.eligibility.summary}</p>}
         <div className="op-meta">
           <span>
             <BriefcaseBusiness size={14} />
@@ -202,7 +212,7 @@ export function JobCard({ job, saved, onSave, busy, onCompare, compared }) {
           </span>
           <span>
             <Wallet size={14} />
-            {job.salary?.label || "Pay not specified"}
+            {job.salary?.summary || job.salary?.label || "Pay not specified"}
           </span>
           <span>
             <CalendarDays size={14} />
