@@ -32,12 +32,9 @@ Compares your current skills against what top companies actually require. Gives 
 ### 📝 AI Resume Analyzer
 Upload your resume (PDF) and get an **instant ATS compatibility score**, missing skill detection, keyword analysis, and AI-generated improvement suggestions — powered by **Gemini AI**.
 
-### 🎙️ AI Mock Interview
-Choose your target role, company, difficulty level (Easy / Intermediate / Hard), and interview type (Technical / HR / Behavioral). Answer questions using **voice input (Web Speech API)** or text. Receive a full **AI scorecard** with:
-- Per-question ratings
-- Ideal model answers
-- Radar chart performance breakdown across multiple competencies
-- Full interview history log
+### 🎙️ ForgeInterview AI
+
+Prepare for a role or a specific Job Finder opening with an adaptive interview. Practice mode offers coaching and retries. Real mode saves feedback for the final report. Both use the signed-in user’s available profile, roadmap and assessment evidence. Reports link assessed topics to revision tasks and targeted retakes. The web workspace supports optional voice interaction and isolated coding exercises. [Configuration, API and operator checks](docs/forgeinterview.md)
 
 ### 💡 Smart Recommendations
 AI-generated personalized recommendations for **courses, projects, and internships** matched to your exact skill gaps. Organized by difficulty and category.

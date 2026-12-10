@@ -93,6 +93,7 @@ function Detail({ job, onCompare, compared }) {
           {match.busy ? "Matching…" : "Compare resume evidence"}
         </button>
         <Link to="/resume">Upload resume</Link>
+        <Link to={"/interview?view=setup&opening=" + encodeURIComponent(key)}>Prepare for this job</Link>
         <Link to="/forgeai" state={{ opening: key }}>Discuss with ForgeAI</Link>
       </div>
       {match.data && (

@@ -13,6 +13,9 @@ export function Sources({ names }) {
 
 const paths = new Set(["/roadmap", "/interview", "/opportunities", "/skill-gap"]);
 export function EvidenceCard({ card }) {
+  if (card.kind === "interviewSetup") return <section className="fa-card"><h4>{card.title}</h4><p>{card.role} · {card.type} · {card.mode}</p>
+    <p>{card.topics?.join(" · ")}</p><Link to="/interview?view=setup" state={{ interviewPreset: { role:card.role,type:card.type,mode:card.mode,topics:card.topics || [],
+      useResume:card.type === "Resume",useJob:card.type === "Job" } }}>Open interview setup</Link></section>;
   if (card.kind === "comparison") return <ComparisonCard jobs={card.jobs}/>;
   if (!["roadmap", "assessment", "jobs", "plan", "gap"].includes(card.kind)) return null;
   return <section className="fa-card">
@@ -32,6 +35,7 @@ export function EvidenceCard({ card }) {
         {j.qualifications && <p>Qualifications · {j.qualifications}</p>}
         {j.experience && <p>Experience · {j.experience}</p>}
         {j.match.missing.length > 0 && <p>Missing from profile · {j.match.missing.join(", ")}</p>}
+        {/^[a-z0-9_-]+\/\d+$/.test(j.key || "") && <Link to={"/interview?view=setup&opening=" + encodeURIComponent(j.key)}>Prepare for this job</Link>}
         {j.checkedAt && <small>Board checked {new Date(j.checkedAt).toLocaleDateString()}</small>}
         {/^\/opportunities\/apply\/[a-z0-9_-]+\/\d+$/.test(j.apply || "") && <Link to={j.apply} target="_blank" rel="noopener">Open employer application <ExternalLink size={13}/></Link>}
       </article>)}</>}

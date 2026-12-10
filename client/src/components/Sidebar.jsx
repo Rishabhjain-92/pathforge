@@ -17,7 +17,7 @@ const navItems = [
   { path: "/roadmap", icon: Map, label: "My Roadmap" },
   { path: "/opportunities", icon: BriefcaseBusiness, label: "Jobs & internships" },
   { path: "/recommendations", icon: Star, label: "Recommendations" },
-  { path: "/interview", icon: MessageSquare, label: "Mock Interview" },
+  { path: "/interview", icon: MessageSquare, label: "ForgeInterview AI" },
   { path: "/analytics", icon: BarChart2, label: "Analytics" },
   { path: "/settings", icon: Settings, label: "Settings" },
 ];

@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import axios from "axios";
 import { motion, AnimatePresence } from "framer-motion";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   Target, CheckCircle, XCircle,
   TrendingUp, ArrowRight, Zap,
@@ -268,6 +268,11 @@ const SkillGap = () => {
         </motion.div>
       </div>
 
+      {data.interviewEvidence && <section className="rounded-2xl border border-orange-500/20 bg-white dark:bg-gray-900 p-6">
+        <h2 className="text-lg font-bold text-gray-900 dark:text-white">Assessed in your latest interview</h2>
+        <p className="my-2 text-sm text-gray-600 dark:text-gray-300">{data.interviewEvidence.type} · {data.interviewEvidence.difficulty} · {new Date(data.interviewEvidence.at).toLocaleDateString()}</p>
+        <p className="mb-3 text-sm text-gray-600 dark:text-gray-300">{data.interviewEvidence.topics.map(t => t.name + " · " + (t.score == null ? "Not assessed" : t.score + "/100")).join(" / ")}</p>
+        <Link className="font-semibold text-orange-600" to={"/interview?session=" + data.interviewEvidence.id}>Review interview evidence</Link></section>}
       {data.missingSkills.length > 0 && (
         <motion.div
           initial={{ opacity: 0, y: 15 }}

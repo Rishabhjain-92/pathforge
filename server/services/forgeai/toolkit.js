@@ -11,6 +11,7 @@ function schema(properties, optional = []) {
 const reads = ["roadmap", "assessments", "activity", "resume", "resources", "tracker", "history", "portfolio"];
 const specs = {
   ...Object.fromEntries(reads.map(name => [name, [schema({}), "Read the user's current " + name + " evidence."]])),
+  interviewSetup: [schema({ type: oneOf(...Object.keys(require("../interview/plan").tracks)), mode: oneOf("practice","real"), topics: { type: "array", items: str(100), maxItems: 6 } }, ["topics"]), "Prepare an editable interview setup card. Choose topics supported by the user's request or stored assessment evidence. For a specific employer posting use its Prepare for this job link."],
   compareOpenings: [schema({ first: str(100), second: str(100) }), "Compare two distinct retrieved Job Finder board/id keys against the signed-in profile."],
   reviewOpening: [schema({ reference: str(500) }), "Review a particular listing by retrieved board/id or by its exact official employer URL. Returns current requirements, skill gaps and authenticity."],
   jobs: [schema({ role: { type: "string", maxLength: 160 }, location: str(90), skill: str(90), type: oneOf("Jobs", "Internship", "Full-time", "Part-time", "Contract"), remote: { type: "boolean" }, lowRisk: { type: "boolean" } }, ["role", "location", "skill", "type", "remote", "lowRisk"]), "Search active employer boards. Pass a specific requested role, or omit role for the profile target."],
@@ -29,6 +30,7 @@ function validate(def, args) {
   for (const [key, value] of Object.entries(args)) {
     const s = def.properties[key];
     const valid = s.type === "string" ? typeof value === "string" && (!s.enum || s.enum.includes(value)) && (s.minLength === undefined || value.trim().length >= s.minLength) && (s.maxLength === undefined || value.length <= s.maxLength)
+      : s.type === "array" ? Array.isArray(value) && value.length <= s.maxItems && value.every(v => typeof v === "string" && v.trim() && v.length <= s.items.maxLength)
       : s.type === "boolean" ? typeof value === "boolean" : Number.isInteger(value) && value >= s.minimum && value <= s.maximum;
     requireThat(valid, 400, "Invalid tool argument: " + key);
   }
@@ -63,6 +65,12 @@ async function useTool(ctx, name, input) {
   requireThat(Object.hasOwn(specs, name), 400, "Unknown mentor tool.");
   const args = validate(specs[name][0], input);
   if (reads.includes(name) || name === "jobs" || name === "reviewOpening" || name === "compareOpenings") return { data: await ctx.readers[name](args) };
+  if (name === "interviewSetup") {
+    const evidence = await ctx.readers.assessments();
+    const topics = args.topics ?? evidence.needsPractice.map(t => t.topic.slice(0,100)).slice(0,4);
+    requireThat(Array.isArray(topics) && topics.length <= 6 && topics.every(t => typeof t === "string" && t.trim() && t.length <= 100), 400, "Invalid practice topics.");
+    return { data: { role: ctx.profile.targetRole, type: args.type, mode: args.mode, topics } };
+  }
   if (name === "studyPlan") {
     const [roadmap, activity, assessments] = await Promise.all([
       ctx.readers.roadmap(), ctx.readers.activity(), ctx.readers.assessments(),

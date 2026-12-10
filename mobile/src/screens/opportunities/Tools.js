@@ -219,6 +219,7 @@ export function JobDetails({ job, navigation, compare }) {
       <Btn disabled={match.busy} onPress={() => match.run("post", "/" + id + "/match", {})}>
         {match.busy ? "Comparing…" : "Compare resume with Groq"}
       </Btn>
+      <Btn onPress={() => navigation.navigate("Interview", { opening: job.board + "/" + job.id })}>Prepare for this job</Btn>
       <Btn onPress={() => navigation.navigate("Resume")}>Upload resume</Btn>
       {match.data && (
         <Text style={s.body}>

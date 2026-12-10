@@ -24,6 +24,7 @@ function compact(value, budget) {
 const links = { roadmap: "/roadmap", activity: "/roadmap", assessments: "/interview", jobs: "/opportunities",
   tracker: "/opportunities", resume: "/resume", resources: "/recommendations" };
 function evidenceCard(name, data) {
+  if (name === "interviewSetup") return { kind: "interviewSetup", title: "Your interview setup", ...data };
   if (name === "roadmap" && data.available) return { kind: "roadmap", title: data.title || "Your roadmap",
     completed: data.completed, total: data.total, percent: data.percent, next: data.priorities[0]?.task, path: links.roadmap };
   if (name === "assessments" && data.reviewedSessions) return { kind: "assessment", title: "Mock interview evidence",

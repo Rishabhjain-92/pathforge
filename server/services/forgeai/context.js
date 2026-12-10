@@ -32,8 +32,8 @@ async function createContext(owner, question = "", conversationId) {
   };
   const rawRoadmap = () => cached("rawRoadmap", () => User.findById(owner).select("roadmap roadmapGeneratedAt").lean());
   const assessments = () => cached("assessments", async () => {
-    const records = await Interview.find({ user: owner, "questions.evaluation": { $gt: "" } })
-      .select("role type difficulty status feedback.overall feedback.strengths feedback.weaknesses overallScore updatedAt questions.question questions.score questions.evaluation")
+    const records = await Interview.find({ user: owner, status: "completed", "questions.evaluation": { $gt: "" } })
+      .select("role type difficulty status feedback.overall feedback.strengths feedback.weaknesses overallScore updatedAt rubricVersion config.jobFingerprint config.mode config.adaptive config.language config.opening company report.plan report.topics.name report.topics.score report.repeated questions.topic questions.review.missing questions.question questions.score questions.evaluation")
       .sort({ updatedAt: -1 }).limit(rules.recentInterviews).lean();
     return assessInterviews(records, question);
   });

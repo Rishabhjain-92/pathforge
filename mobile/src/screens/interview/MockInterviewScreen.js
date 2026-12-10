@@ -1,735 +1,484 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-  StyleSheet,
-  Text,
-  View,
-  ScrollView,
-  TextInput,
-  TouchableOpacity,
   ActivityIndicator,
   Alert,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { StatusBar } from 'expo-status-bar';
-import { useAuth } from '../../context/AuthContext';
-import api from '../../config/api';
-import { COLORS } from '../../styles/theme';
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import api from "../../config/api";
+import { COLORS } from "../../styles/theme";
 
-export default function MockInterviewScreen() {
-  const { user } = useAuth();
-
-  // Screen modes: 'setup' | 'active' | 'feedback' | 'history'
-  const [mode, setMode] = useState('setup');
-
-  // Setup options
-  const [role, setRole] = useState(user?.targetRole || 'Full Stack Developer');
-  const [company, setCompany] = useState(user?.targetCompany || 'Google');
-  const [interviewType, setInterviewType] = useState('Technical');
-  const [difficulty, setDifficulty] = useState('Intermediate');
-  const [loading, setLoading] = useState(false);
-
-  // Active interview state
-  const [interviewId, setInterviewId] = useState(null);
-  const [questions, setQuestions] = useState([]);
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [userAnswer, setUserAnswer] = useState('');
-  const [seconds, setSeconds] = useState(0);
-  const timerRef = useRef(null);
-
-  // Feedback & History
-  const [scorecard, setScorecard] = useState(null);
-  const [history, setHistory] = useState([]);
-  const [loadingHistory, setLoadingHistory] = useState(false);
-
-  useEffect(() => {
-    if (user?.targetRole && !role) setRole(user.targetRole);
-    if (user?.targetCompany && !company) setCompany(user.targetCompany);
-  }, [user]);
-
-  // Timer effect for active questions
-  useEffect(() => {
-    if (mode === 'active') {
-      timerRef.current = setInterval(() => {
-        setSeconds((prev) => prev + 1);
-      }, 1000);
-    } else {
-      if (timerRef.current) clearInterval(timerRef.current);
-      setSeconds(0);
-    }
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-    };
-  }, [mode]);
-
-  const startInterview = async () => {
-    if (!role.trim()) {
-      Alert.alert('Required', 'Please enter a target job role.');
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const res = await api.post('/api/interview/start', {
-        role: role.trim(),
-        company: company.trim() || 'Tech Company',
-        interviewType,
-        difficulty,
-      });
-
-      const interview = res.data?.interview;
-      if (interview && interview.questions?.length > 0) {
-        setInterviewId(interview._id);
-        setQuestions(interview.questions);
-        setCurrentIndex(0);
-        setUserAnswer('');
-        setMode('active');
-      } else {
-        Alert.alert('Error', 'No questions generated. Please try again.');
-      }
-    } catch (err) {
-      const msg = err.response?.data?.message || err.message || 'Failed to start interview';
-      Alert.alert('AI Error', msg);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const submitCurrentAnswer = async () => {
-    if (!userAnswer.trim()) {
-      Alert.alert('Answer Required', 'Please enter your answer before proceeding.');
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const res = await api.post('/api/interview/submit', {
-        interviewId,
-        questionIndex: currentIndex,
-        answer: userAnswer.trim(),
-        timeTaken: seconds,
-      });
-
-      // If more questions exist
-      if (currentIndex + 1 < questions.length) {
-        setCurrentIndex((prev) => prev + 1);
-        setUserAnswer('');
-        setSeconds(0);
-      } else {
-        // All questions finished, show scorecard
-        setScorecard(res.data?.scorecard || res.data?.feedback || res.data);
-        setMode('feedback');
-      }
-    } catch (err) {
-      const msg = err.response?.data?.message || err.message || 'Failed to submit answer';
-      Alert.alert('Submission Error', msg);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const loadHistory = async () => {
-    setLoadingHistory(true);
-    try {
-      const res = await api.get('/api/interview/history');
-      if (res.data?.history) {
-        setHistory(res.data.history);
-      }
-      setMode('history');
-    } catch (err) {
-      Alert.alert('Error', 'Failed to load past interviews.');
-    } finally {
-      setLoadingHistory(false);
-    }
-  };
-
-  const formatTimer = (s) => {
-    const mins = Math.floor(s / 60);
-    const secs = s % 60;
-    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
-  };
-
+const base = "/api/interview";
+const options = { timeout: 70000 };
+const score = (value) => (Number.isFinite(value) ? value + "/100" : "Not assessed");
+const key = () => "mobile-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
+function Button({ children, onPress, disabled }) {
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar style="light" />
-      <ScrollView contentContainerStyle={styles.container}>
-        {/* Top Switcher Bar */}
-        <View style={styles.topNav}>
-          <TouchableOpacity
-            style={[styles.navTab, (mode === 'setup' || mode === 'active') && styles.navTabActive]}
-            onPress={() => setMode('setup')}
-            disabled={mode === 'active'}
+    <Pressable
+      accessibilityRole="button"
+      disabled={disabled}
+      onPress={onPress}
+      style={[styles.button, disabled && { opacity: 0.5 }]}
+    >
+      <Text style={styles.buttonText}>{children}</Text>
+    </Pressable>
+  );
+}
+function Field({ title, value, set, multiline = false, number = false, readOnly = false }) {
+  return (
+    <View>
+      <Text style={styles.label}>{title}</Text>
+      <TextInput
+        accessibilityLabel={title}
+        style={[styles.input, multiline && { minHeight: 100 }]}
+        value={String(value ?? "")}
+        onChangeText={set}
+        multiline={multiline}
+        editable={!readOnly}
+        keyboardType={number ? "number-pad" : "default"}
+        textAlignVertical={multiline ? "top" : "center"}
+      />
+    </View>
+  );
+}
+function Choice({ title, values, value, set }) {
+  return (
+    <View>
+      <Text style={styles.label}>{title}</Text>
+      <View style={styles.row}>
+        {values.map((v) => (
+          <Pressable
+            key={v}
+            accessibilityRole="button"
+            accessibilityState={{ selected: value === v }}
+            style={[styles.chip, value === v && styles.selected]}
+            onPress={() => set(v)}
           >
-            <Text style={[styles.navTabText, (mode === 'setup' || mode === 'active') && styles.navTabTextActive]}>
-              Practice Interview
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.navTab, mode === 'history' && styles.navTabActive]}
-            onPress={loadHistory}
-            disabled={mode === 'active'}
+            <Text style={styles.text}>{v}</Text>
+          </Pressable>
+        ))}
+      </View>
+    </View>
+  );
+}
+export default function MockInterviewScreen({ route }) {
+  const opening = route.params?.opening || "";
+  const [setup, setSetup] = useState(null),
+    [config, setConfig] = useState(null),
+    [topics, setTopics] = useState("");
+  const [session, setSession] = useState(null),
+    [history, setHistory] = useState(null),
+    [cursor, setCursor] = useState(null),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  const [answer, setAnswer] = useState(""),
+    [source, setSource] = useState(""),
+    [language, setLanguage] = useState("Python"),
+    [hint, setHint] = useState(false),
+    [retry, setRetry] = useState(false);
+  const [now, setNow] = useState(Date.now),
+    gate = useRef(false),
+    startKey = useRef(null);
+  const q = session?.questions[session.currentQuestionIndex];
+  const load = useCallback(async () => {
+    const { data } = await api.get(base + "/setup", { params: opening ? { opening } : {}, ...options });
+    setSetup(data);
+    setConfig(data.defaults);
+    setTopics(data.defaults.topics.join(", "));
+  }, [opening]);
+  const work = useCallback(async (fn) => {
+    if (gate.current) return;
+    gate.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      await fn();
+    } catch (e) {
+      setError(
+        e.response?.data?.message || "Connection interrupted. Reopen the session from History to recover it.",
+      );
+    } finally {
+      gate.current = false;
+      setBusy(false);
+    }
+  }, []);
+  useEffect(() => {
+    setSession(null);
+    setHistory(null);
+    work(load);
+  }, [load, work]);
+  useEffect(() => {
+    setAnswer(q?.answer || "");
+    setSource(q?.code?.source || "");
+    if (q?.code?.language) setLanguage(q.code.language);
+    setHint(false);
+    setRetry(false);
+  }, [q?._id]);
+  useEffect(() => {
+    if (!session?.deadline || session.status !== "in_progress") return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [session?.deadline, session?.status]);
+  const deadline = session?.deadline && Date.parse(session.deadline);
+  const timedOut = !!deadline && now >= deadline;
+  useEffect(() => {
+    if (timedOut && session?.status === "in_progress")
+      work(async () => setSession((await api.get(base + "/" + session._id, options)).data.interview));
+  }, [timedOut, session?._id, session?.status, work]);
+  const set = (field) => (v) => setConfig((c) => ({ ...c, [field]: v }));
+  function start() {
+    work(async () => {
+      const body = {
+        ...config,
+        topics: topics
+          .split(",")
+          .map((v) => v.trim())
+          .filter(Boolean),
+        minutes: Number(config.minutes),
+        count: Number(config.count),
+      };
+      const signature = JSON.stringify(body);
+      if (signature !== startKey.current?.signature) startKey.current = { signature, id: key() };
+      const { data } = await api.post(base + "/start", { ...body, requestId: startKey.current.id }, options);
+      setSession(data.interview);
+      startKey.current = null;
+    });
+  }
+  function act(action) {
+    work(async () => {
+      const { data } = await api.post(
+        base + "/" + session._id + "/action",
+        {
+          action,
+          version: session.version,
+          questionId: q?._id,
+          requestId: key(),
+          answer,
+          code: q?.problem ? { source, language } : undefined,
+        },
+        options,
+      );
+      setSession(data.interview);
+      setRetry(false);
+    });
+  }
+  function getHistory(before) {
+    work(async () => {
+      const { data } = await api.get(base + "/history", { params: before ? { before } : {}, ...options });
+      setHistory((prev) => (before ? [...prev, ...data.history] : data.history));
+      setCursor(data.next);
+      setSession(null);
+    });
+  }
+  function open(id) {
+    work(async () => {
+      setSession((await api.get(base + "/" + id, options)).data.interview);
+      setHistory(null);
+    });
+  }
+  const active = session && session.status !== "completed",
+    report = session?.report;
+  return (
+    <SafeAreaView style={styles.screen}>
+      <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
+        <Text style={styles.heading}>ForgeInterview AI</Text>
+        <View style={styles.row}>
+          <Button
+            disabled={busy}
+            onPress={() => {
+              setSession(null);
+              setHistory(null);
+            }}
           >
-            <Text style={[styles.navTabText, mode === 'history' && styles.navTabTextActive]}>
-              Past History
-            </Text>
-          </TouchableOpacity>
+            Setup
+          </Button>
+          <Button disabled={busy} onPress={() => getHistory()}>
+            History
+          </Button>
         </View>
-
-        {/* ─── 1. SETUP MODE ─── */}
-        {mode === 'setup' && (
+        {busy && <ActivityIndicator color={COLORS.primary} />}
+        {!!error && (
           <View>
-            <View style={styles.header}>
-              <Text style={styles.headerSubtitle}>AI MOCK INTERVIEWER</Text>
-              <Text style={styles.headerTitle}>Tailored Mock Session</Text>
-              <Text style={styles.headerDesc}>
-                Simulate real company interviews with live AI evaluation and scoring.
-              </Text>
-            </View>
-
-            <View style={styles.card}>
-              <View style={styles.inputGroup}>
-                <Text style={styles.label}>Target Job Role</Text>
-                <TextInput
-                  style={styles.input}
-                  value={role}
-                  onChangeText={setRole}
-                  placeholder="e.g. Frontend Engineer"
-                  placeholderTextColor={COLORS.textMuted}
-                />
-              </View>
-
-              <View style={styles.inputGroup}>
-                <Text style={styles.label}>Target Company</Text>
-                <TextInput
-                  style={styles.input}
-                  value={company}
-                  onChangeText={setCompany}
-                  placeholder="e.g. Google, Amazon"
-                  placeholderTextColor={COLORS.textMuted}
-                />
-              </View>
-
-              {/* Interview Type Selector */}
-              <View style={styles.inputGroup}>
-                <Text style={styles.label}>Interview Category</Text>
-                <View style={styles.pillRow}>
-                  {['Technical', 'Behavioral', 'System Design'].map((type) => (
-                    <TouchableOpacity
-                      key={type}
-                      style={[
-                        styles.pillOption,
-                        interviewType === type && styles.pillOptionActive,
-                      ]}
-                      onPress={() => setInterviewType(type)}
-                    >
-                      <Text
-                        style={[
-                          styles.pillOptionText,
-                          interviewType === type && styles.pillOptionTextActive,
-                        ]}
-                      >
-                        {type}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              </View>
-
-              {/* Difficulty Selector */}
-              <View style={styles.inputGroup}>
-                <Text style={styles.label}>Difficulty Level</Text>
-                <View style={styles.pillRow}>
-                  {['Junior', 'Intermediate', 'Senior'].map((lvl) => (
-                    <TouchableOpacity
-                      key={lvl}
-                      style={[
-                        styles.pillOption,
-                        difficulty === lvl && styles.pillOptionActive,
-                      ]}
-                      onPress={() => setDifficulty(lvl)}
-                    >
-                      <Text
-                        style={[
-                          styles.pillOptionText,
-                          difficulty === lvl && styles.pillOptionTextActive,
-                        ]}
-                      >
-                        {lvl}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              </View>
-
-              <TouchableOpacity
-                style={styles.primaryButton}
-                onPress={startInterview}
-                disabled={loading}
-              >
-                {loading ? (
-                  <ActivityIndicator color="#fff" />
-                ) : (
-                  <>
-                    <Text style={styles.buttonIcon}>🎙️</Text>
-                    <Text style={styles.primaryButtonText}>Start AI Interview</Text>
-                  </>
-                )}
-              </TouchableOpacity>
-            </View>
+            <Text accessibilityRole="alert" style={styles.text}>
+              {error}
+            </Text>
+            <Button onPress={() => (session ? open(session._id) : work(load))}>Refresh</Button>
           </View>
         )}
-
-        {/* ─── 2. ACTIVE INTERVIEW MODE ─── */}
-        {mode === 'active' && questions.length > 0 && (
-          <View>
-            <View style={styles.activeHeader}>
-              <View>
-                <Text style={styles.questionCounter}>
-                  QUESTION {currentIndex + 1} OF {questions.length}
-                </Text>
-                <Text style={styles.activeRoleTag}>{role} • {interviewType}</Text>
-              </View>
-              <View style={styles.timerBadge}>
-                <Text style={styles.timerIcon}>⏱️</Text>
-                <Text style={styles.timerText}>{formatTimer(seconds)}</Text>
-              </View>
-            </View>
-
-            {/* Question Card */}
-            <View style={styles.questionCard}>
-              <Text style={styles.questionText}>
-                {questions[currentIndex]?.question || questions[currentIndex]}
-              </Text>
-            </View>
-
-            {/* User Answer Input */}
-            <View style={styles.card}>
-              <Text style={styles.label}>Your Response</Text>
-              <TextInput
-                style={styles.answerInput}
-                multiline
-                numberOfLines={6}
-                textAlignVertical="top"
-                placeholder="Type your structured answer here. Include relevant concepts, technical terms, and examples..."
-                placeholderTextColor={COLORS.textMuted}
-                value={userAnswer}
-                onChangeText={setUserAnswer}
-              />
-
-              <TouchableOpacity
-                style={styles.primaryButton}
-                onPress={submitCurrentAnswer}
-                disabled={loading}
-              >
-                {loading ? (
-                  <ActivityIndicator color="#fff" />
-                ) : (
-                  <Text style={styles.primaryButtonText}>
-                    {currentIndex + 1 === questions.length ? 'Submit Final Answer' : 'Next Question →'}
-                  </Text>
-                )}
-              </TouchableOpacity>
-            </View>
-          </View>
-        )}
-
-        {/* ─── 3. FEEDBACK & SCORECARD MODE ─── */}
-        {mode === 'feedback' && (
-          <View>
-            <View style={styles.scoreHeader}>
-              <Text style={styles.scoreHeaderIcon}>🏆</Text>
-              <Text style={styles.scoreHeaderTitle}>Interview Complete!</Text>
-              <Text style={styles.scoreHeaderSubtitle}>Here is your AI performance assessment</Text>
-            </View>
-
-            <View style={styles.card}>
-              <View style={styles.scoreGauge}>
-                <Text style={styles.overallScoreNum}>
-                  {scorecard?.overallScore || scorecard?.score || 82}
-                </Text>
-                <Text style={styles.scoreOutOf}>/ 100</Text>
-              </View>
-
-              {scorecard?.summary ? (
-                <View style={styles.feedbackSection}>
-                  <Text style={styles.feedbackSectionTitle}>Summary</Text>
-                  <Text style={styles.feedbackText}>{scorecard.summary}</Text>
-                </View>
-              ) : null}
-
-              {scorecard?.strengths?.length > 0 && (
-                <View style={styles.feedbackSection}>
-                  <Text style={[styles.feedbackSectionTitle, { color: COLORS.success }]}>
-                    💪 Key Strengths
-                  </Text>
-                  {scorecard.strengths.map((str, idx) => (
-                    <Text key={idx} style={styles.bulletItem}>• {str}</Text>
-                  ))}
-                </View>
-              )}
-
-              {scorecard?.improvements?.length > 0 && (
-                <View style={styles.feedbackSection}>
-                  <Text style={[styles.feedbackSectionTitle, { color: COLORS.warning }]}>
-                    ⚠️ Areas to Improve
-                  </Text>
-                  {scorecard.improvements.map((imp, idx) => (
-                    <Text key={idx} style={styles.bulletItem}>• {imp}</Text>
-                  ))}
-                </View>
-              )}
-
-              <TouchableOpacity
-                style={[styles.primaryButton, { marginTop: 20 }]}
-                onPress={() => setMode('setup')}
-              >
-                <Text style={styles.primaryButtonText}>Practice Another Interview</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        )}
-
-        {/* ─── 4. HISTORY MODE ─── */}
-        {mode === 'history' && (
-          <View>
-            <View style={styles.header}>
-              <Text style={styles.headerSubtitle}>PERFORMANCE RECORD</Text>
-              <Text style={styles.headerTitle}>Past Mock Interviews</Text>
-            </View>
-
-            {loadingHistory ? (
-              <ActivityIndicator size="large" color={COLORS.primary} style={{ marginTop: 20 }} />
-            ) : history.length === 0 ? (
-              <View style={styles.emptyCard}>
-                <Text style={styles.emptyIcon}>📝</Text>
-                <Text style={styles.emptyTitle}>No Interviews Completed</Text>
-                <Text style={styles.emptyText}>Complete a mock interview session to view your score progression.</Text>
-              </View>
-            ) : (
-              history.map((item, idx) => (
-                <View key={idx} style={styles.historyCard}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.historyRole}>{item.role || 'Software Engineer'}</Text>
-                    <Text style={styles.historyCompany}>{item.company || 'Tech Company'} • {item.interviewType || 'Technical'}</Text>
-                    <Text style={styles.historyDate}>{new Date(item.createdAt).toLocaleDateString()}</Text>
-                  </View>
-                  <View style={styles.historyScoreBadge}>
-                    <Text style={styles.historyScoreText}>{item.overallScore || item.score || 'Done'}</Text>
-                  </View>
-                </View>
-              ))
+        {history ? (
+          <View style={styles.card}>
+            <Text style={styles.title}>Previous interviews</Text>
+            {!history.length && <Text style={styles.text}>No interviews yet.</Text>}
+            {history.map((h) => (
+              <Button key={h._id} onPress={() => open(h._id)} disabled={busy}>
+                {h.role} · {h.type} · {h.status === "completed" ? score(h.overallScore) : h.status}
+              </Button>
+            ))}
+            {cursor && (
+              <Button disabled={busy} onPress={() => getHistory(cursor)}>
+                Older interviews
+              </Button>
             )}
           </View>
+        ) : !session && setup && config ? (
+          <View style={styles.card}>
+            <Choice
+              title="Interview type"
+              values={setup.types}
+              value={config.type}
+              set={(v) =>
+                setConfig((c) => ({
+                  ...c,
+                  type: v,
+                  useJob: v === "Job" || !!c.opening,
+                  useResume: v === "Resume" || c.useResume,
+                  count: v === "Placement" ? Math.max(5, +c.count) : c.count,
+                }))
+              }
+            />
+            <Field title="Target role" value={config.role} set={set("role")} readOnly={!!config.opening} />
+            <Field title="Company" value={config.company} set={set("company")} readOnly={!!config.opening} />
+            <Field title="Experience" value={config.experience} set={set("experience")} />
+            <Field title="Language" value={config.language} set={set("language")} />
+            <Choice
+              title="Difficulty"
+              values={setup.difficulties}
+              value={config.difficulty}
+              set={set("difficulty")}
+            />
+            <Choice title="Mode" values={["practice", "real"]} value={config.mode} set={set("mode")} />
+            <Field
+              title="Minutes (0 for untimed practice)"
+              value={config.minutes}
+              set={set("minutes")}
+              number
+            />
+            <Field title="Primary questions" value={config.count} set={set("count")} number />
+            <Field title="Topics, separated by commas" value={topics} set={setTopics} />
+            {setup.weakTopics.length > 0 && (
+              <Button
+                onPress={() => {
+                  setTopics(setup.weakTopics.join(", "));
+                  set("weakFocus")(true);
+                }}
+              >
+                Practice my weak topics
+              </Button>
+            )}
+            <Choice
+              title="Use saved resume"
+              values={["Yes", "No"]}
+              value={config.useResume ? "Yes" : "No"}
+              set={(v) => set("useResume")(config.type === "Resume" || v === "Yes")}
+            />
+            <Choice
+              title="Adapt to answers"
+              values={["Yes", "No"]}
+              value={config.adaptive ? "Yes" : "No"}
+              set={(v) => set("adaptive")(v === "Yes")}
+            />
+            {config.useJob && !config.opening && (
+              <Field
+                title="Job description"
+                value={config.jobDescription}
+                set={set("jobDescription")}
+                multiline
+              />
+            )}
+            <Button disabled={busy} onPress={start}>
+              Start interview
+            </Button>
+          </View>
+        ) : active ? (
+          <View style={styles.card}>
+            <Text style={styles.title}>{session.role}</Text>
+            <Text style={styles.text}>
+              {session.type} · {session.config.mode} · {session.status}
+            </Text>
+            {deadline && (
+              <Text style={styles.text}>
+                {Math.max(0, Math.ceil((deadline - now) / 1000))} seconds remaining
+              </Text>
+            )}
+            {session.status === "configured" ? (
+              <Button disabled={busy} onPress={() => act("begin")}>
+                Generate first question
+              </Button>
+            ) : session.status === "paused" ? (
+              <Button disabled={busy} onPress={() => act("resume")}>
+                Resume interview
+              </Button>
+            ) : (
+              q && (
+                <>
+                  <Text style={styles.label}>
+                    Primary {q.primary || session.currentQuestionIndex + 1} of {session.config.count}
+                    {q.parent ? " · Follow-up" : ""}
+                  </Text>
+                  <Text style={styles.title}>{q.question}</Text>
+                  {q.hint && !q.answered && (
+                    <Button onPress={() => setHint(!hint)}>{hint ? "Hide hint" : "Show hint"}</Button>
+                  )}
+                  {hint && <Text style={styles.text}>{q.hint}</Text>}
+                  {q.answered && !retry ? (
+                    <>
+                      <Text style={styles.text}>
+                        {score(q.score)} · {q.evaluation}
+                      </Text>
+                      <Text style={styles.text}>{q.review?.sample}</Text>
+                      <Button disabled={busy} onPress={() => act("advance")}>
+                        Continue
+                      </Button>
+                      {q.attempts < 4 && <Button onPress={() => setRetry(true)}>Retry answer</Button>}
+                    </>
+                  ) : (
+                    <>
+                      {q.problem && (
+                        <>
+                          <Text style={styles.text}>
+                            {q.problem.constraints}
+                            {"\n"}
+                            {q.problem.example.input} → {q.problem.example.output}
+                          </Text>
+                          <Choice
+                            title="Programming language"
+                            values={q.problem.languages}
+                            value={language}
+                            set={setLanguage}
+                          />
+                          <Field title="Code" value={source} set={setSource} multiline />
+                          {q.problem.runnable && (
+                            <Button
+                              disabled={busy}
+                              onPress={() =>
+                                work(async () => {
+                                  const { data } = await api.post(
+                                    base + "/" + session._id + "/code",
+                                    { questionId: q._id, code: { source, language } },
+                                    options,
+                                  );
+                                  Alert.alert(data.status, data.error || data.output);
+                                })
+                              }
+                            >
+                              Run example
+                            </Button>
+                          )}
+                        </>
+                      )}
+                      <Field
+                        title={q.problem ? "Reasoning and complexity" : "Your answer"}
+                        value={answer}
+                        set={setAnswer}
+                        multiline
+                      />
+                      <Button disabled={busy} onPress={() => act("answer")}>
+                        Submit answer
+                      </Button>
+                      {!q.answered && (
+                        <Button disabled={busy} onPress={() => act("skip")}>
+                          Skip question
+                        </Button>
+                      )}
+                    </>
+                  )}
+                  <Button disabled={busy} onPress={() => act("pause")}>
+                    Pause interview
+                  </Button>
+                </>
+              )
+            )}
+            <Button
+              disabled={busy}
+              onPress={() =>
+                Alert.alert("End interview?", "Review the answers submitted so far.", [
+                  { text: "Cancel" },
+                  { text: "Finish", onPress: () => act("end") },
+                ])
+              }
+            >
+              End interview
+            </Button>
+          </View>
+        ) : (
+          session && (
+            <View style={styles.card}>
+              <Text style={styles.heading}>{score(session.overallScore)}</Text>
+              <Text style={styles.label}>Estimated practice score</Text>
+              <Text style={styles.text}>{session.feedback?.overall}</Text>
+              {report?.topics.map((t) => (
+                <Text style={styles.text} key={t.name}>
+                  {t.name} · {score(t.score)}
+                </Text>
+              ))}
+              {session.questions.map((q) => (
+                <View key={q._id}>
+                  <Text style={styles.title}>{q.question}</Text>
+                  <Text style={styles.text}>{q.answer}</Text>
+                  <Text style={styles.text}>{q.evaluation}</Text>
+                </View>
+              ))}
+              {report?.plan?.tasks.map((t, i) => (
+                <Text style={styles.text} key={i}>
+                  {t.due} · {t.title} · {t.minutes} min
+                </Text>
+              ))}
+              <Button
+                onPress={() => {
+                  setSession(null);
+                  setConfig({
+                    ...setup?.defaults,
+                    ...session.config,
+                    jobDescription: report?.job?.description || "",
+                  });
+                  setTopics((report?.plan.topics || []).join(", "));
+                }}
+              >
+                Set up a retake
+              </Button>
+            </View>
+          )
         )}
       </ScrollView>
     </SafeAreaView>
   );
 }
-
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: COLORS.bgPrimary,
-  },
-  container: {
-    padding: 20,
-    paddingBottom: 40,
-  },
-  topNav: {
-    flexDirection: 'row',
-    backgroundColor: COLORS.bgCard,
-    borderRadius: 12,
-    padding: 4,
-    marginBottom: 20,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  navTab: {
-    flex: 1,
-    paddingVertical: 10,
-    alignItems: 'center',
-    borderRadius: 8,
-  },
-  navTabActive: {
-    backgroundColor: COLORS.primary,
-  },
-  navTabText: {
-    color: COLORS.textSecondary,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  navTabTextActive: {
-    color: '#fff',
-    fontWeight: '700',
-  },
-  header: {
-    marginBottom: 18,
-  },
-  headerSubtitle: {
-    color: COLORS.primary,
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 1,
-  },
-  headerTitle: {
-    color: COLORS.textPrimary,
-    fontSize: 24,
-    fontWeight: '800',
-    marginTop: 2,
-  },
-  headerDesc: {
-    color: COLORS.textSecondary,
-    fontSize: 13,
-    marginTop: 4,
-  },
+  screen: { flex: 1, backgroundColor: COLORS.bgPrimary },
+  page: { padding: 20, gap: 14, paddingBottom: 48 },
   card: {
     backgroundColor: COLORS.bgCard,
-    borderWidth: 1,
     borderColor: COLORS.border,
+    borderWidth: 1,
     borderRadius: 16,
-    padding: 18,
-    marginBottom: 20,
-  },
-  inputGroup: {
-    marginBottom: 16,
-  },
-  label: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: COLORS.textSecondary,
-    marginBottom: 6,
-  },
-  input: {
-    backgroundColor: COLORS.bgPrimary,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 11,
-    color: COLORS.textPrimary,
-    fontSize: 14,
-  },
-  pillRow: {
-    flexDirection: 'row',
-    gap: 8,
-    flexWrap: 'wrap',
-  },
-  pillOption: {
-    backgroundColor: COLORS.bgPrimary,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 10,
-  },
-  pillOptionActive: {
-    backgroundColor: COLORS.primaryLight,
-    borderColor: COLORS.primary,
-  },
-  pillOptionText: {
-    color: COLORS.textSecondary,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  pillOptionTextActive: {
-    color: COLORS.primary,
-    fontWeight: '700',
-  },
-  primaryButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: COLORS.primary,
-    paddingVertical: 14,
-    borderRadius: 12,
-    marginTop: 8,
-  },
-  buttonIcon: {
-    fontSize: 16,
-    marginRight: 6,
-  },
-  primaryButtonText: {
-    color: '#fff',
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  activeHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  questionCounter: {
-    color: COLORS.primary,
-    fontSize: 12,
-    fontWeight: '800',
-    letterSpacing: 1,
-  },
-  activeRoleTag: {
-    color: COLORS.textSecondary,
-    fontSize: 13,
-    marginTop: 2,
-  },
-  timerBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: COLORS.bgCard,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 20,
-  },
-  timerIcon: {
-    fontSize: 14,
-    marginRight: 4,
-  },
-  timerText: {
-    color: COLORS.textPrimary,
-    fontWeight: '700',
-    fontSize: 13,
-  },
-  questionCard: {
-    backgroundColor: COLORS.bgCard,
-    borderColor: 'rgba(56, 189, 248, 0.4)',
-    borderWidth: 1.5,
-    borderRadius: 16,
-    padding: 20,
-    marginBottom: 16,
-  },
-  questionText: {
-    color: COLORS.textPrimary,
-    fontSize: 17,
-    fontWeight: '700',
-    lineHeight: 24,
-  },
-  answerInput: {
-    backgroundColor: COLORS.bgPrimary,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 12,
-    padding: 14,
-    color: COLORS.textPrimary,
-    fontSize: 14,
-    minHeight: 140,
-    marginBottom: 14,
-  },
-  scoreHeader: {
-    alignItems: 'center',
-    marginBottom: 20,
-  },
-  scoreHeaderIcon: {
-    fontSize: 44,
-    marginBottom: 6,
-  },
-  scoreHeaderTitle: {
-    color: COLORS.textPrimary,
-    fontSize: 24,
-    fontWeight: '800',
-  },
-  scoreHeaderSubtitle: {
-    color: COLORS.textSecondary,
-    fontSize: 13,
-    marginTop: 2,
-  },
-  scoreGauge: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 20,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
-    marginBottom: 16,
-  },
-  overallScoreNum: {
-    color: COLORS.primary,
-    fontSize: 48,
-    fontWeight: '900',
-  },
-  scoreOutOf: {
-    color: COLORS.textSecondary,
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  feedbackSection: {
-    marginBottom: 14,
-  },
-  feedbackSectionTitle: {
-    color: COLORS.textPrimary,
-    fontSize: 14,
-    fontWeight: '700',
-    marginBottom: 6,
-  },
-  feedbackText: {
-    color: COLORS.textSecondary,
-    fontSize: 13,
-    lineHeight: 18,
-  },
-  bulletItem: {
-    color: COLORS.textSecondary,
-    fontSize: 13,
-    lineHeight: 20,
-    marginLeft: 4,
-  },
-  emptyCard: {
-    backgroundColor: COLORS.bgCard,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 16,
-    padding: 30,
-    alignItems: 'center',
-  },
-  emptyIcon: {
-    fontSize: 40,
-    marginBottom: 10,
-  },
-  emptyTitle: {
-    color: COLORS.textPrimary,
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  emptyText: {
-    color: COLORS.textSecondary,
-    fontSize: 13,
-    textAlign: 'center',
-    marginTop: 4,
-  },
-  historyCard: {
-    backgroundColor: COLORS.bgCard,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 14,
     padding: 16,
-    marginBottom: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: 14,
   },
-  historyRole: {
-    color: COLORS.textPrimary,
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  historyCompany: {
-    color: COLORS.accent,
-    fontSize: 12,
-    marginTop: 2,
-  },
-  historyDate: {
-    color: COLORS.textMuted,
-    fontSize: 11,
-    marginTop: 4,
-  },
-  historyScoreBadge: {
-    backgroundColor: COLORS.primaryLight,
-    borderColor: COLORS.primary,
+  heading: { fontSize: 26, fontWeight: "800", color: COLORS.textPrimary },
+  title: { fontSize: 17, fontWeight: "700", color: COLORS.textPrimary },
+  label: { color: COLORS.textSecondary, fontSize: 13, fontWeight: "600", marginBottom: 5 },
+  text: { color: COLORS.textSecondary, lineHeight: 21 },
+  row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  input: {
+    borderRadius: 10,
+    borderColor: COLORS.border,
     borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    color: COLORS.textPrimary,
+    padding: 10,
   },
-  historyScoreText: {
-    color: COLORS.primary,
-    fontSize: 14,
-    fontWeight: '800',
+  chip: { padding: 7, borderWidth: 1, borderRadius: 9, borderColor: COLORS.border },
+  selected: { backgroundColor: COLORS.primaryLight, borderColor: COLORS.primary },
+  button: {
+    paddingHorizontal: 13,
+    paddingVertical: 10,
+    alignItems: "center",
+    borderRadius: 10,
+    backgroundColor: COLORS.primary,
   },
+  buttonText: { color: "#fff", fontWeight: "600" },
 });

@@ -1,3 +1,4 @@
+const Interview = require("../models/MockInterview");
 const User = require("../models/User");
 
 const { compareProfile } = require("../services/roleGap");
@@ -22,9 +23,13 @@ const getSkillGap = async (req, res) => {
     // Update readiness score in DB
     await User.findByIdAndUpdate(req.user.id, { readinessScore });
 
+    const latestInterview = await Interview.findOne({ user:req.user.id, role:targetRole, status:"completed", "report.answered":{ $gt:0 } })
+      .select("type difficulty endedAt report.topics.name report.topics.score report.plan.topics").sort({ endedAt:-1 }).lean();
     res.status(200).json({
       success: true,
       data: {
+        interviewEvidence: latestInterview && { id: latestInterview._id, type: latestInterview.type, difficulty: latestInterview.difficulty,
+          at: latestInterview.endedAt, topics: latestInterview.report.topics, revise: latestInterview.report.plan.topics },
         targetRole,
         targetCompany,
         userSkills,

@@ -1,393 +1,234 @@
-const client = require("../config/groq");
-const MockInterview = require("../models/MockInterview");
-const User = require("../models/User");
+const { randomUUID } = require("node:crypto");
+const Interview = require("../models/MockInterview");
+const { MentorError, requireThat } = require("../services/forgeai/errors");
+const { tracks, levels } = require("../services/interview/plan");
+const { context } = require("../services/interview/context");
+const {
+  start,
+  current,
+  owned,
+  change,
+  view,
+  validId,
+  quota,
+  expired,
+  settleExpired,
+} = require("../services/interview/sessions");
+const { analytics } = require("../services/interview/analytics");
+const { preview, addToRoadmap, saveTask } = require("../services/interview/learning");
+const { runCode, submission } = require("../services/interview/coding");
 
-// 1. Start a mock interview session and generate the first question
-const startInterview = async (req, res) => {
-  try {
-    const { role, company, difficulty, type } = req.body;
-
-    if (!role || !company || !difficulty || !type) {
-      return res.status(400).json({
-        message: "Missing required fields: role, company, difficulty, or type."
-      });
+function handler(fn) {
+  return async (req, res) => {
+    const abort = new AbortController();
+    const cancel = () => abort.abort();
+    res.once("close", cancel);
+    const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(65000)]);
+    try {
+      const data = await fn(req.user.id, req, signal);
+      if (!res.destroyed) res.json(data);
+    } catch (e) {
+      const status =
+        e instanceof MentorError ? e.status : e.name === "VersionError" ? 409 : e.status === 429 ? 429 : 503;
+      const message =
+        e instanceof MentorError
+          ? e.message
+          : status === 409
+            ? "Session changed. Refresh the interview."
+            : status === 429
+              ? "The provider is busy. Please try later."
+              : "Could not finish this request. Check the service configuration or retry.";
+      if (!res.destroyed) res.status(status).json({ message });
+    } finally {
+      res.off("close", cancel);
     }
-
-    const user = await User.findById(req.user.id);
-    const skills = user.skills?.join(", ") || "None listed";
-    
-    // Construct prompt
-    const prompt = `
-You are a senior professional interviewer conducting a mock interview.
-Candidate Profile:
-- Target Role: ${role}
-- Target Company: ${company}
-- Difficulty Level: ${difficulty}
-- Interview Round: ${type}
-- Declared Skills: ${skills}
-${user.resumeText ? `- Candidate's Resume Text (Excerpt): ${user.resumeText.slice(0, 1500)}` : ""}
-
-Generate the first interview question. The question should be challenging, practical, and highly suitable for a ${difficulty}-level ${type} round for a ${role} role at ${company}.
-Make the question concise and realistic.
-
-Respond ONLY in this exact JSON format (no markdown, no extra text, no conversational wrapper):
-{
-  "question": "<The question content>"
-}`;
-
-    const response = await client.chat.completions.create({
-      model: "openai/gpt-oss-120b",
-      max_tokens: 800,
-      messages: [
-        {
-          role: "system",
-          content: "You are a professional corporate interviewer. You generate high-quality interview questions in strict JSON format."
-        },
-        {
-          role: "user",
-          content: prompt
-        }
-      ]
-    });
-
-    const text = response.choices[0].message.content;
-    const clean = text.replace(/```json/g, "").replace(/```/g, "").trim();
-    const parsed = JSON.parse(clean);
-
-    if (!parsed.question) {
-      throw new Error("Failed to generate a valid question from LLM.");
-    }
-
-    // Save mock interview session
-    const interview = new MockInterview({
-      user: req.user.id,
-      role,
-      company,
-      difficulty,
-      type,
-      questions: [{ question: parsed.question }],
-      currentQuestionIndex: 0,
-      status: "in_progress"
-    });
-
-    await interview.save();
-
-    res.status(200).json({
-      success: true,
-      interviewId: interview._id,
-      question: parsed.question,
-      totalQuestions: 5
-    });
-
-  } catch (error) {
-    res.status(500).json({
-      message: "Failed to start mock interview",
-      error: error.message
+  };
+}
+function response(s) {
+  const interview = view(s),
+    q = interview.questions[interview.currentQuestionIndex];
+  return {
+    success: true,
+    interview,
+    interviewId: interview._id,
+    question: q?.question,
+    totalQuestions: interview.config.count,
+    currentIndex: interview.currentQuestionIndex,
+    completed: s.status === "completed",
+    nextQuestion: s.status === "in_progress" ? q?.question : null,
+  };
+}
+const setup = handler(async (owner, req) => {
+  const key = req.query.opening;
+  requireThat(
+    key === undefined || (typeof key === "string" && /^[\w-]+\/\d{1,15}$/.test(key)),
+    400,
+    "Invalid employer opening.",
+  );
+  const ctx = await context(owner, key ? { useJob: true, opening: key } : {});
+  return {
+    types: Object.keys(tracks),
+    difficulties: levels,
+    defaults: {
+      role: ctx.job?.title || ctx.role || "",
+      company: ctx.job?.company || ctx.company || "",
+      experience: ctx.experience,
+      type: key ? "Job" : "Technical",
+      mode: "practice",
+      difficulty: ctx.recommendedDifficulty,
+      topics: (ctx.job?.missing.length ? ctx.job.missing : ctx.weakTopics).slice(0, 3),
+      useResume: !!key,
+      useJob: !!key,
+      opening: key || "",
+      weakFocus: false,
+      minutes: 20,
+      count: 5,
+      adaptive: true,
+      interaction: "text",
+      language: "English",
+    },
+    weakTopics: ctx.weakTopics,
+    limits: ctx.limits,
+    upcoming: ctx.upcoming,
+    job: ctx.job && { matched: ctx.job.matched, missing: ctx.job.missing, source: ctx.job.source },
+  };
+});
+const startInterview = handler(async (owner, req, signal) =>
+  response(await start(owner, req.body || {}, signal)),
+);
+const getInterviewDetails = handler(async (owner, req) => response(await current(owner, req.params.id)));
+const getFeedback = handler(async (owner, req) => {
+  const s = await current(owner, req.params.id);
+  requireThat(s.status === "completed", 409, "Complete the interview to view the report.");
+  return response(s);
+});
+const act = handler(async (owner, req, signal) =>
+  response(await change(owner, req.params.id, req.body || {}, signal)),
+);
+const submitAnswer = handler(async (owner, req, signal) => {
+  // Index-based clients bind the answer to the same question even when their request is retried.
+  const b = req.body || {},
+    s = await current(owner, b.interviewId);
+  const index = Number.isInteger(b.questionIndex) ? b.questionIndex : s.currentQuestionIndex;
+  const q = s.questions[index];
+  const classic = !s.rubricVersion || s.config?.classic === true;
+  requireThat(
+    q && (b.questionId || Number.isInteger(b.questionIndex) || classic),
+    400,
+    "Provide the question ID or index.",
+  );
+  const previous = s.questions[s.currentQuestionIndex - 1];
+  if (
+    classic &&
+    b.questionIndex == null &&
+    !b.questionId &&
+    previous?.answeredAt &&
+    previous.answer === b.answer
+  )
+    return response(s);
+  if ((q.answeredAt && index < s.currentQuestionIndex) || s.status === "completed") return response(s);
+  const next = await change(
+    owner,
+    String(s._id),
+    {
+      ...b,
+      action: "answer",
+      requestId: b.requestId || randomUUID(),
+      version: b.version ?? s.__v,
+      questionId: b.questionId || String(q._id),
+    },
+    signal,
+    classic,
+  );
+  return response(next);
+});
+const getHistory = handler(async (owner, req) => {
+  const filter = { user: owner };
+  if (req.query.before) {
+    requireThat(validId(req.query.before), 400, "Invalid history cursor.");
+    filter._id = { $lt: req.query.before };
+  }
+  const rows = await Interview.find(filter)
+    .select(
+      "role company type difficulty status overallScore feedback.overall createdAt config.mode report.plan deadline leaseUntil",
+    )
+    .sort({ _id: -1 })
+    .limit(31)
+    .lean();
+  const history = [];
+  for (let s of rows.slice(0, 30)) {
+    if (expired(s)) s = await current(owner, String(s._id));
+    history.push({
+      _id: s._id,
+      role: s.role,
+      company: s.company,
+      type: s.type,
+      difficulty: s.difficulty,
+      status: s.status,
+      overallScore: s.status === "completed" && s.feedback?.overall ? s.overallScore : null,
+      mode: s.config?.mode,
+      createdAt: s.createdAt,
+      retakeDate: s.report?.plan?.retakeDate,
     });
   }
-};
-
-// 2. Submit an answer, get a brief evaluation, and get the next question (or finish)
-const submitAnswer = async (req, res) => {
-  try {
-    const { interviewId, answer } = req.body;
-
-    if (!interviewId) {
-      return res.status(400).json({ message: "interviewId is required." });
-    }
-
-    const interview = await MockInterview.findById(interviewId);
-    if (!interview) {
-      return res.status(404).json({ message: "Interview session not found." });
-    }
-
-    if (interview.user.toString() !== req.user.id) {
-      return res.status(403).json({ message: "Unauthorized access to this session." });
-    }
-
-    if (interview.status === "completed") {
-      return res.status(400).json({ message: "This interview has already been completed." });
-    }
-
-    const currentIndex = interview.currentQuestionIndex;
-    
-    // Save current answer
-    interview.questions[currentIndex].answer = answer || "[No response provided]";
-
-    const currentQuestionText = interview.questions[currentIndex].question;
-    const isLastQuestion = currentIndex === 4; // 5 questions total (indices 0 to 4)
-
-    let prompt = "";
-    if (isLastQuestion) {
-      prompt = `
-You are a senior professional interviewer at ${interview.company}.
-Evaluate the candidate's response to the final question.
-
-Question asked: "${currentQuestionText}"
-Candidate's Answer: "${answer}"
-
-Your tasks:
-1. Give this answer a score from 0 to 100.
-2. Provide a concise 1-2 sentence professional critique.
-3. Since this is the final question, you must set "nextQuestion" to null.
-
-Respond ONLY in this exact JSON format:
-{
-  "score": <0-100>,
-  "evaluation": "<critique>",
-  "nextQuestion": null
-}`;
-    } else {
-      // Build a short history for turn-based context
-      let history = "";
-      for (let i = 0; i <= currentIndex; i++) {
-        history += `Q${i + 1}: ${interview.questions[i].question}\nA${i + 1}: ${interview.questions[i].answer}\n\n`;
-      }
-
-      prompt = `
-You are a senior professional interviewer at ${interview.company} conducting a ${interview.difficulty}-level ${interview.type} round for a ${interview.role} role.
-Evaluate the candidate's last answer and generate the next logical question.
-
-Current Interview History:
-${history}
-
-Last Question asked: "${currentQuestionText}"
-Last Answer given: "${answer}"
-
-Your tasks:
-1. Give the last answer a score from 0 to 100.
-2. Provide a concise 1-2 sentence professional critique.
-3. Generate the next logical question (Question ${currentIndex + 2} of 5) that flows naturally or introduces a new relevant topic.
-
-Respond ONLY in this exact JSON format:
-{
-  "score": <0-100>,
-  "evaluation": "<critique>",
-  "nextQuestion": "<next question content>"
-}`;
-    }
-
-    const response = await client.chat.completions.create({
-      model: "openai/gpt-oss-120b",
-      max_tokens: 1000,
-      messages: [
-        {
-          role: "system",
-          content: "You are a professional corporate interviewer. You evaluate responses and generate questions in strict JSON."
-        },
-        {
-          role: "user",
-          content: prompt
-        }
-      ]
-    });
-
-    const text = response.choices[0].message.content;
-    const clean = text.replace(/```json/g, "").replace(/```/g, "").trim();
-    const parsed = JSON.parse(clean);
-
-    // Save evaluation for current question
-    interview.questions[currentIndex].score = parsed.score || 0;
-    interview.questions[currentIndex].evaluation = parsed.evaluation || "";
-
-    if (isLastQuestion || !parsed.nextQuestion) {
-      // Complete interview state
-      interview.status = "completed";
-      await interview.save();
-
-      return res.status(200).json({
-        success: true,
-        score: parsed.score,
-        evaluation: parsed.evaluation,
-        nextQuestion: null,
-        completed: true
-      });
-    } else {
-      // Add next question to list and increment pointer
-      interview.questions.push({ question: parsed.nextQuestion });
-      interview.currentQuestionIndex += 1;
-      await interview.save();
-
-      return res.status(200).json({
-        success: true,
-        score: parsed.score,
-        evaluation: parsed.evaluation,
-        nextQuestion: parsed.nextQuestion,
-        completed: false,
-        currentIndex: interview.currentQuestionIndex
-      });
-    }
-
-  } catch (error) {
-    res.status(500).json({
-      message: "Failed to submit answer",
-      error: error.message
-    });
+  return { history, next: rows.length > 30 ? history.at(-1)._id : null };
+});
+const run = handler(async (owner, req, signal) => {
+  const s = await current(owner, req.params.id),
+    q = s.questions[s.currentQuestionIndex];
+  requireThat(
+    s.status === "in_progress" && !expired(s) && q?.problem && req.body?.questionId === String(q._id),
+    409,
+    "No active coding problem.",
+  );
+  const code = submission(req.body.code);
+  await quota(owner);
+  return runCode(q.problem, code, req.body.input, signal, req.body.expected);
+});
+const learning = handler(async (owner, req) => {
+  const s = await owned(owner, req.params.id),
+    b = req.body || {};
+  requireThat(s.status === "completed" && s.report?.plan, 409, "Complete an assessed interview first.");
+  const plan = s.report.plan;
+  if (b.action === "schedule") {
+    requireThat(b.approved === true && s.report.answered, 400, "Confirm the practice date.");
+    await saveTask(
+      owner,
+      s._id,
+      "retake",
+      "Interview practice · " + s.role + " · " + plan.retakeType,
+      plan.retakeDate,
+    );
+    return { saved: true };
   }
-};
-
-// 3. Get comprehensive scorecard and feedback report (compiles if not already done)
-const getFeedback = async (req, res) => {
-  try {
-    const { id } = req.params;
-
-    const interview = await MockInterview.findById(id);
-    if (!interview) {
-      return res.status(404).json({ message: "Interview session not found." });
-    }
-
-    if (interview.user.toString() !== req.user.id) {
-      return res.status(403).json({ message: "Unauthorized access to this session." });
-    }
-
-    // If feedback is already compiled, return directly
-    if (interview.feedback && interview.feedback.overall) {
-      return res.status(200).json({
-        success: true,
-        interview
-      });
-    }
-
-    // Ensure status is completed to compile
-    if (interview.status !== "completed") {
-      // Force completion if they are requesting feedback but questions are not done, or auto-complete it
-      interview.status = "completed";
-    }
-
-    // Compile full transcript for LLM review
-    let fullTranscript = "";
-    interview.questions.forEach((q, idx) => {
-      fullTranscript += `Question ${idx + 1}: ${q.question}\nAnswer: ${q.answer}\nScore: ${q.score}/100. Review: ${q.evaluation}\n\n`;
-    });
-
-    const prompt = `
-You are an expert talent acquisition manager and technical career coach.
-Analyze this complete mock interview transcript for the role of ${interview.role} at ${interview.company} (${interview.difficulty} difficulty, ${interview.type} round).
-
-Interview Transcript:
-${fullTranscript}
-
-Generate a comprehensive, professional feedback report.
-1. Calculate a final overall score (0-100).
-2. Generate sub-scores out of 100 for:
-   - Technical Knowledge
-   - Communication Skills
-   - Problem Solving / Critical Thinking
-3. Provide a high-level summary review (3-4 sentences).
-4. Identify exactly 3-4 key strengths.
-5. Identify exactly 3-4 weaknesses or key growth areas.
-6. Provide 3-4 highly actionable tips for future improvement.
-7. For each of the questions asked in the interview, provide a detailed "ideal answer" that showcases what a top-tier candidate's response would have included. Make sure there are exactly ${interview.questions.length} ideal answers in the array, matching the chronological order of the questions.
-
-Respond ONLY in this exact JSON format (no markdown, no other text):
-{
-  "overallScore": <0-100>,
-  "ratingBreakdown": {
-    "technicalKnowledge": <0-100>,
-    "communication": <0-100>,
-    "problemSolving": <0-100>
-  },
-  "overallFeedback": "<comprehensive summary evaluation>",
-  "strengths": ["<strength 1>", "<strength 2>", "<strength 3>"],
-  "weaknesses": ["<weakness 1>", "<weakness 2>", "<weakness 3>"],
-  "tips": ["<tip 1>", "<tip 2>", "<tip 3>"],
-  "idealAnswers": ["<ideal answer for Q1>", "<ideal answer for Q2>", "<ideal answer for Q3>", "<ideal answer for Q4>", "<ideal answer for Q5>"]
-}`;
-
-    const response = await client.chat.completions.create({
-      model: "openai/gpt-oss-120b",
-      max_tokens: 3000,
-      messages: [
-        {
-          role: "system",
-          content: "You are a professional talent coach. You provide detailed constructive scorecard feedbacks in strict JSON."
-        },
-        {
-          role: "user",
-          content: prompt
-        }
-      ]
-    });
-
-    const text = response.choices[0].message.content;
-    const clean = text.replace(/```json/g, "").replace(/```/g, "").trim();
-    const parsed = JSON.parse(clean);
-
-    // Save final report data
-    interview.overallScore = parsed.overallScore || 0;
-    interview.feedback = {
-      overall: parsed.overallFeedback || "",
-      strengths: parsed.strengths || [],
-      weaknesses: parsed.weaknesses || [],
-      tips: parsed.tips || [],
-      ratingBreakdown: parsed.ratingBreakdown || { technicalKnowledge: 0, communication: 0, problemSolving: 0 },
-      idealAnswers: parsed.idealAnswers || []
-    };
-
-    await interview.save();
-
-    res.status(200).json({
-      success: true,
-      interview
-    });
-
-  } catch (error) {
-    res.status(500).json({
-      message: "Failed to compile feedback scorecard",
-      error: error.message
-    });
-  }
-};
-
-// 4. Get a history of past interviews for the current user
-const getHistory = async (req, res) => {
-  try {
-    const history = await MockInterview.find({ user: req.user.id })
-      .select("role company difficulty type overallScore status createdAt")
-      .sort({ createdAt: -1 });
-
-    res.status(200).json({
-      success: true,
-      history
-    });
-  } catch (error) {
-    res.status(500).json({
-      message: "Failed to fetch interview history",
-      error: error.message
-    });
-  }
-};
-
-// 5. Get details of a single interview session
-const getInterviewDetails = async (req, res) => {
-  try {
-    const { id } = req.params;
-
-    const interview = await MockInterview.findById(id);
-    if (!interview) {
-      return res.status(404).json({ message: "Interview session not found." });
-    }
-
-    if (interview.user.toString() !== req.user.id) {
-      return res.status(403).json({ message: "Unauthorized access to this session." });
-    }
-
-    res.status(200).json({
-      success: true,
-      interview
-    });
-  } catch (error) {
-    res.status(500).json({
-      message: "Failed to fetch interview details",
-      error: error.message
-    });
-  }
-};
-
+  requireThat(Number.isInteger(b.index) && plan.tasks[b.index], 400, "Unknown revision task.");
+  const task = plan.tasks[b.index];
+  if (b.action === "preview") return preview(owner, task);
+  requireThat(b.approved === true, 400, "Confirm the proposed change first.");
+  if (b.action === "roadmap") return addToRoadmap(owner, task, b.version);
+  requireThat(b.action === "task", 400, "Unknown revision action.");
+  await saveTask(owner, s._id, b.index, task.title, task.due);
+  return { saved: true };
+});
+const remove = handler(async (owner, req) => {
+  requireThat(validId(req.params.id), 404, "Interview unavailable.");
+  const result = await Interview.deleteOne({ user: owner, _id: req.params.id });
+  requireThat(result.deletedCount, 404, "Interview unavailable.");
+  return { deleted: true };
+});
 module.exports = {
+  setup,
   startInterview,
   submitAnswer,
   getFeedback,
   getHistory,
-  getInterviewDetails
+  getInterviewDetails,
+  act,
+  run,
+  learning,
+  remove,
+  getAnalytics: handler(async (owner, req) => {
+    await settleExpired(owner);
+    return analytics(owner, req.query);
+  }),
 };

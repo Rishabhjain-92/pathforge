@@ -1,3 +1,4 @@
+const { comparisonKey } = require("../interview/plan");
 const rules = require("../../config/forgeAI.json");
 const { skillsIn } = require("../opportunities/assessment");
 const { roleGap } = require("../roleGap");
@@ -17,10 +18,14 @@ function assessInterviews(records, query) {
     const scorecard = Boolean(row.feedback?.overall && graded.length);
     return {
       role: clean(row.role), type: row.type, difficulty: row.difficulty, at: row.updatedAt, status: row.status,
-      overall: scorecard ? row.overallScore : null,
+      overall: scorecard && Number.isFinite(row.overallScore) ? row.overallScore : null,
+      criteria: comparisonKey(row),
+      topics: row.report?.topics?.slice(0,5), repeated: row.report?.repeated?.slice(0,4),
+      nextPractice: row.report?.plan && { type: row.report.plan.retakeType, topics: row.report.plan.topics, date: row.report.plan.retakeDate,
+        tasks: row.report.plan.tasks.slice(0,3).map(t => t.title) },
       strengths: scorecard ? list(row.feedback.strengths, 3) : [],
       weaknesses: scorecard ? list(row.feedback.weaknesses, 3) : [],
-      graded: graded.map(q => ({ topic: clean(q.question), score: q.score })),
+      graded: graded.map(q => ({ topic: clean(q.topic || q.question), missed: list(q.review?.missing, 3), score: q.score })),
     };
   }).filter(s => s.graded.length);
   const examples = sessions.flatMap(s => s.graded.map(q => ({ ...q, at: s.at })));
@@ -33,10 +38,10 @@ function assessInterviews(records, query) {
   const recurring = [...mentions].filter(([, count]) => count > 1).sort((a, b) => b[1] - a[1]);
   const latest = sessions.find(s => s.overall !== null);
   const prior = latest && sessions.slice(sessions.indexOf(latest) + 1).find(s =>
-    s.overall !== null && s.role === latest.role && s.type === latest.type && s.difficulty === latest.difficulty);
+    s.overall !== null && s.role === latest.role && s.type === latest.type && s.difficulty === latest.difficulty && s.criteria === latest.criteria);
   return {
     source: "Evaluated mock interview answers", reviewedSessions: sessions.length,
-    recent: sessions.slice(0, 4).map(({ graded, ...s }) => ({ ...s, evaluatedAnswers: graded.length })),
+    recent: sessions.slice(0, 4).map(({ graded, criteria, ...s }) => ({ ...s, evaluatedAnswers: graded.length })),
     needsPractice: lowerScores.sort(relevant).slice(0, 4),
     relatedAnswers: [...examples].sort(relevant).slice(0, 3),
     repeatedQuestionTopics: recurring.slice(0, 4).map(([topic, count]) => ({ topic, lowerScoringQuestions: count })),
